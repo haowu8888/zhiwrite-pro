@@ -3,8 +3,11 @@
 面向中文写作的 AI 改写与润色平台，支持学术降重、商务润色、通俗改写，以及多用户账号、积分计费、人工充值审核和运营后台。可在本地运行，也可通过 Docker 自托管部署。
 
 AI 模型由管理员在网页后台配置，API Key 只保存在服务器数据库里，浏览器只能看到尾号，也不直接调用 AI 服务。
+![Uploading 截图 2026-12-02 062027.png…]()
 
-![智写无忧 Pro 写作工作区：写作选项、原稿与改稿并排显示](docs/images/workspace.png)
+<img width="2520" height="1427" alt="82504de3-3814-4c47-883d-09404d59fff5" src="https://github.com/user-attachments/assets/a9669403-5199-417a-b5bf-cbefba6061ae" />
+<img width="1964" height="933" alt="截图 2026-12-01 214837" src="https://github.com/user-attachments/assets/3450ec6e-6af9-458b-b7c8-30186125307c" />
+
 
 ## 技术栈
 
