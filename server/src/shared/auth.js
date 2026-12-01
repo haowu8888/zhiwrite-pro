@@ -1,8 +1,13 @@
-import { forbidden } from './errors.js';
+import { readCookie, SESSION_COOKIE } from './cookies.js';
+import { forbidden, unauthorized } from './errors.js';
 
-export function createLocalAuth(authService) {
+export function createSessionAuth(authService) {
   return (req, res, next) => {
-    const user = authService.ensureLocalUser();
+    const user = authService.resolveSession(readCookie(req, SESSION_COOKIE));
+    if (!user) {
+      next(unauthorized('请先登录'));
+      return;
+    }
     req.user = { ...user, sub: user.id };
     next();
   };

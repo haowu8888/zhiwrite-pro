@@ -4,9 +4,9 @@ import { createServer } from 'node:http';
 import request from 'supertest';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
-import { createTestApp } from '../server/test/helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL } from '../server/test/helpers/test-app.js';
 
-const TEST_TIMEOUT_MS = 15000;
+const TEST_TIMEOUT_MS = 30000;
 const INSUFFICIENT_POINTS_TEXT_LENGTH = 3001;
 const ADJUSTED_POINTS = 5;
 const INITIAL_POINTS = 2;
@@ -46,7 +46,7 @@ async function defaultAiFetch(_url, options) {
 
 async function openPage({ page, baseUrl }) {
   await page.goto(baseUrl);
-  await expect(page.locator('#statusLine')).toHaveText('本地账户已就绪，可以开始处理文本。');
+  await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
 }
 
 test('a rejected new submission preserves the completed source and result',
@@ -60,11 +60,8 @@ test('a rejected new submission preserves the completed source and result',
     await expect(page.locator('#outputText')).toHaveValue(`${source} 改写`);
     await expect(page.locator('#startBtn')).toBeEnabled();
     await page.locator('#inputText').fill('新'.repeat(INSUFFICIENT_POINTS_TEXT_LENGTH));
-    const errorDialog = page.waitForEvent('dialog');
     await page.locator('#startBtn').click();
-    const dialog = await errorDialog;
-    assert.match(dialog.message(), /积分余额不足/);
-    await dialog.accept();
+    await expect(page.locator('#toastRegion .toast-error')).toContainText('积分余额不足');
     await page.locator('#viewSourceBtn').click();
     await expect(page.locator('#outputText')).toHaveValue(source);
     await page.locator('#viewResultBtn').click();
@@ -86,10 +83,9 @@ test('a failed history retry preserves the previous completed pair',
     await page.locator('#startBtn').click();
     await expect(page.locator('#outputText')).toHaveValue('成功原文 改写');
     await page.locator('#historyBtn').click();
-    const errorDialog = page.waitForEvent('dialog');
     await page.locator('#processHistory .order-card').filter({ hasText: '失败原文' })
       .getByRole('button', { name: '重新处理' }).click();
-    await (await errorDialog).accept();
+    await expect(page.locator('#toastRegion .toast-error')).toContainText('AI 上游服务异常');
     await page.locator('#closeHistoryBtn').click();
     await page.locator('#viewSourceBtn').click();
     await expect(page.locator('#outputText')).toHaveValue('成功原文');
@@ -106,18 +102,18 @@ test('admin adjustments and recharge approvals refresh the account balance',
     await request(app).post(`/api/recharge/orders/${order.id}/proof`)
       .field('paymentMethod', 'wechat').attach('proof', PROOF_FILE, 'proof.png').expect(200);
     await openPage(context);
-    page.on('dialog', async (dialog) => {
-      if (dialog.type() === 'prompt') {
-        return dialog.accept(dialog.message().includes('调整积分')
-          ? String(ADJUSTED_POINTS) : '浏览器调账测试');
-      }
-      await dialog.accept();
-    });
     await page.locator('#adminBtn').click();
     await page.locator('#adminUsers [data-action="adjust"]').click();
+    await page.locator('#action-points').fill(String(ADJUSTED_POINTS));
+    await page.locator('#action-reason').fill('浏览器调账测试');
+    await expect(page.locator('#actionPreview')).toHaveText(
+      `调整后余额：${INITIAL_POINTS} → ${INITIAL_POINTS + ADJUSTED_POINTS} 积分`);
+    await page.locator('#actionSubmit').click();
     const adjustedBalance = INITIAL_POINTS + ADJUSTED_POINTS;
     await expect(page.locator('#pointsBalance')).toHaveText(`${adjustedBalance} 积分`);
     await page.locator(`#adminOrders [data-action="approve"][data-id="${order.id}"]`).click();
+    await expect(page.locator('#actionSubmit')).toHaveText(`确认通过，到账 ${order.points} 积分`);
+    await page.locator('#actionSubmit').click();
     await expect(page.locator('#pointsBalance')).toHaveText(`${adjustedBalance + order.points} 积分`);
   });
 

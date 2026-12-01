@@ -1,3 +1,10 @@
+const OBJECT_URL_REVOKE_DELAY_MS = 1000;
+let unauthorizedHandler = null;
+
+export function onUnauthorized(handler) {
+  unauthorizedHandler = handler;
+}
+
 export async function apiRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body && !(options.body instanceof FormData)) {
@@ -7,7 +14,9 @@ export async function apiRequest(path, options = {}) {
   const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
   if (!response.ok) {
     const data = await response.json().catch(() => ({ message: '请求失败' }));
-    throw createApiError(data, response.status);
+    const err = createApiError(data, response.status);
+    if (response.status === 401) unauthorizedHandler?.(err);
+    throw err;
   }
   if (response.status === 204) {
     return null;
@@ -22,12 +31,16 @@ export async function apiDownload(path, filename) {
     throw new Error(data.message || data.error || `HTTP ${response.status}`);
   }
 
-  const blob = await response.blob();
+  saveBlob(await response.blob(), filename);
+}
+
+export function saveBlob(blob, filename) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(link.href);
+  // 立即回收会让部分浏览器的下载失败，延后释放。
+  setTimeout(() => URL.revokeObjectURL(link.href), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
 export function formatMoney(cents) {
@@ -39,7 +52,14 @@ export function buildWordHtml(text) {
     .split('\n')
     .map((line) => `<p>${escapeHtml(line)}</p>`)
     .join('');
-  return `<html><body>${body}</body></html>`;
+  // Word 打开 HTML 版 .doc 时按 meta 声明解码，缺少 charset 会按系统编码读成乱码。
+  return [
+    '\ufeff<html xmlns:o="urn:schemas-microsoft-com:office:office"',
+    ' xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+    '<head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
+    '<title>改写结果</title></head>',
+    `<body>${body}</body></html>`
+  ].join('');
 }
 
 export function escapeHtml(value) {

@@ -1,4 +1,6 @@
 import { apiRequest, escapeHtml, formatMoney } from './api.js';
+import { orderStatusLabel } from './labels.js';
+import { showError } from './ui.js';
 
 export function createRechargeController({ state, auth, points, setStatus }) {
   const context = {
@@ -26,7 +28,7 @@ function getRechargeNodes() {
 
 function bindRechargeEvents(context) {
   const { nodes } = context;
-  const showError = (err) => alertError(context, err);
+  const showError = (err) => reportError(context, err);
   document.getElementById('rechargeBtn').addEventListener('click', () => open(context).catch(showError));
   document.getElementById('closeRechargeBtn').addEventListener('click', () => nodes.dialog.close());
   nodes.uploadProofBtn.addEventListener('click', () => uploadProof(context).catch(showError));
@@ -44,7 +46,7 @@ async function loadPackages(context) {
   const data = await apiRequest('/api/recharge/packages');
   context.nodes.packageList.innerHTML = data.packages.map(renderPackage).join('');
   context.nodes.packageList.querySelectorAll('button').forEach((button) => {
-    button.onclick = () => createOrder(context, button).catch((err) => alertError(context, err));
+    button.onclick = () => createOrder(context, button).catch((err) => reportError(context, err));
   });
 }
 
@@ -138,7 +140,7 @@ async function loadOrders(context) {
   context.nodes.orderList.innerHTML = data.orders.map(renderOrder).join('') || '<p>暂无充值订单</p>';
   context.nodes.orderList.querySelectorAll('[data-order-id]').forEach((button) => {
     button.onclick = () => continueOrder(context, button.dataset.orderId)
-      .catch((err) => alertError(context, err));
+      .catch((err) => reportError(context, err));
   });
   if (context.selectedOrderId && !data.orders.some((order) =>
     String(order.id) === context.selectedOrderId && isPayable(order))) {
@@ -154,7 +156,7 @@ function renderOrder(order) {
     : '';
   return `<article class="order-card">
     <strong>${escapeHtml(order.orderNo)}</strong>
-    <p>${escapeHtml(order.packageName)} · ${order.points} 积分 · 状态：${escapeHtml(order.status)}</p>
+    <p>${escapeHtml(order.packageName)}，${order.points} 积分，${escapeHtml(orderStatusLabel(order.status))}</p>
     ${order.rejectReason ? `<p class="danger">拒绝原因：${escapeHtml(order.rejectReason)}</p>` : ''}
     ${action}
   </article>`;
@@ -172,7 +174,7 @@ async function withButtonLoading(button, label, action) {
   }
 }
 
-function alertError({ setStatus }, err) {
+function reportError({ setStatus }, err) {
   setStatus(err.message);
-  alert(err.message);
+  showError(err);
 }

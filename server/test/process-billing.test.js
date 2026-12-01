@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { createTestApp, LOCAL_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 
 test('process estimate rounds chars up by thousand', async () => {
   const context = createTestApp();
@@ -42,7 +42,7 @@ test('successful processing consumes points and hides ai key from frontend', asy
 
   const balance = context.db
     .prepare('SELECT points_balance FROM users WHERE email = ?')
-    .get(LOCAL_USER_EMAIL)
+    .get(TEST_USER_EMAIL)
     .points_balance;
   assert.equal(balance, 1);
 
@@ -75,10 +75,13 @@ test('process sends rewrite options and protected terms to ai', async () => {
     .expect(200);
 
   const prompt = requestBody.messages.map((item) => item.content).join('\n');
-  assert.match(prompt, /React, API/);
-  assert.match(prompt, /academic/);
-  assert.match(prompt, /formal/);
-  assert.match(prompt, /keep/);
+  assert.match(prompt, /保护词必须原样保留.*React、API/);
+  assert.match(prompt, /学术降重/);
+  assert.match(prompt, /语气正式/);
+  assert.match(prompt, /篇幅与原文基本一致/);
+  assert.match(prompt, /不使用 Markdown/);
+  assert.match(prompt, /只输出改写后的正文/);
+  assert.doesNotMatch(prompt, /mode: |academic/);
   context.db.close();
 });
 

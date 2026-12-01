@@ -60,6 +60,22 @@ const BASE_SCHEMA_SQL = `
       completed_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS sessions_user_id ON sessions(user_id);
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL,
+      updated_by INTEGER REFERENCES users(id),
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS audit_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       admin_id INTEGER NOT NULL REFERENCES users(id),
@@ -74,6 +90,7 @@ const BASE_SCHEMA_SQL = `
 export function migrate(db) {
   return runTransaction(db, () => {
     db.exec(BASE_SCHEMA_SQL);
+    addColumnIfMissing(db, 'users', 'password_hash', 'TEXT');
     addColumnIfMissing(db, 'email_codes', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
     addColumnIfMissing(db, 'recharge_orders', 'expires_at', 'TEXT');
     addColumnIfMissing(db, 'process_jobs', 'input_text', 'TEXT');
@@ -82,12 +99,22 @@ export function migrate(db) {
     addColumnIfMissing(db, 'process_jobs', 'input_preview', 'TEXT');
     addColumnIfMissing(db, 'process_jobs', 'output_preview', 'TEXT');
     migrateRechargeOrders(db);
+    migrateSingleAdmin(db);
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS one_processing_job_per_user
       ON process_jobs(user_id)
       WHERE status = 'processing';
     `);
   });
+}
+
+// 全站只有一个管理员：第一个注册的账号。旧版无密码的本地管理员无法登录，降为普通用户让出名额。
+function migrateSingleAdmin(db) {
+  db.exec(`
+    UPDATE users SET role = 'user', updated_at = CURRENT_TIMESTAMP
+    WHERE role = 'admin' AND password_hash IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS single_admin ON users(role) WHERE role = 'admin';
+  `);
 }
 
 function addColumnIfMissing(db, table, column, definition) {

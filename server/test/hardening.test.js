@@ -1,6 +1,6 @@
 import test from 'node:test';
 import request from 'supertest';
-import { createTestApp, LOCAL_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00
@@ -37,7 +37,7 @@ test('expired recharge order cannot upload proof or be approved', async () => {
 test('user cannot start a second process job while one is processing', async () => {
   const context = createTestApp();
   await loginUser(context);
-  const user = context.db.prepare('SELECT id FROM users WHERE email = ?').get(LOCAL_USER_EMAIL);
+  const user = context.db.prepare('SELECT id FROM users WHERE email = ?').get(TEST_USER_EMAIL);
 
   context.db.prepare(`
     INSERT INTO process_jobs (user_id, input_chars, status)
@@ -56,7 +56,7 @@ test('ai call timeout fails job without charging points', async () => {
   let signalSeen = false;
   let signalWasAborted = false;
   const context = createTestApp({
-    config: { aiTimeoutMs: 10 },
+    ai: { timeoutMs: 10 },
     aiFetch: async (url, options) => new Promise((resolve, reject) => {
       signalSeen = Boolean(options.signal);
       options.signal.addEventListener('abort', () => reject(new Error('aborted')));

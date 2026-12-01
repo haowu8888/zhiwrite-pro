@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
-import { createTestApp, LOCAL_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 import { pruneOldBackups } from '../src/ops/backup.js';
 
 test('successful processing is visible in user history', async () => {
@@ -80,7 +80,7 @@ test('admin can export recharge orders as csv', async () => {
 
   assert.match(response.headers['content-type'], /text\/csv/);
   assert.match(response.text, /orderNo,email,packageName/);
-  assert.match(response.text, new RegExp(LOCAL_USER_EMAIL));
+  assert.match(response.text, new RegExp(TEST_USER_EMAIL));
   context.db.close();
 });
 

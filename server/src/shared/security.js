@@ -15,7 +15,9 @@ export function securityHeaders(req, res, next) {
     "frame-ancestors 'none'",
     "img-src 'self' data:",
     "script-src 'self'",
-    "style-src 'self'"
+    // 允许内联样式：浏览器用户脚本（如油猴）会向页面注入 <style>，被拦截后其控件会失去样式。
+    // 脚本仍只允许同源，页面输出全部转义，内联样式不引入脚本执行风险。
+    "style-src 'self' 'unsafe-inline'"
   ].join('; '));
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   next();

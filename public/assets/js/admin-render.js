@@ -1,4 +1,7 @@
 import { escapeHtml, formatMoney } from './api.js';
+import { auditActionLabel, ledgerTypeLabel, orderStatusLabel, roleLabel } from './labels.js';
+
+const REVIEWABLE_STATUSES = new Set(['pending_payment', 'proof_uploaded']);
 
 export function renderOrder(order) {
   const proof = order.proofFilePath
@@ -8,28 +11,39 @@ export function renderOrder(order) {
     <td>${escapeHtml(order.orderNo)}</td>
     <td>${escapeHtml(order.email)}</td>
     <td>${formatMoney(order.amountCents)} 元 / ${order.points} 积分</td>
-    <td>${escapeHtml(order.status)}</td>
+    <td>${escapeHtml(orderStatusLabel(order.status))}</td>
     <td>${proof}</td>
-    <td><div class="button-row">
-      <button class="primary-btn" data-action="approve" data-id="${order.id}">通过</button>
-      <button class="ghost-btn" data-action="reject" data-id="${order.id}">拒绝</button>
-    </div></td>
+    <td>${renderOrderActions(order)}</td>
   </tr>`;
+}
+
+function renderOrderActions(order) {
+  if (!REVIEWABLE_STATUSES.has(order.status)) return '—';
+  const approve = order.status === 'proof_uploaded'
+    ? `<button class="primary-btn" data-action="approve" data-id="${order.id}">通过</button>`
+    : '';
+  return `<div class="button-row">
+      ${approve}
+      <button class="ghost-btn" data-action="reject" data-id="${order.id}">拒绝</button>
+    </div>`;
 }
 
 export function renderUser(user) {
   return `<tr>
     <td>${escapeHtml(user.email)}</td>
-    <td>${escapeHtml(user.role)}</td>
+    <td>${escapeHtml(roleLabel(user.role))}</td>
     <td>${user.pointsBalance} 积分</td>
-    <td><button class="ghost-btn" data-action="adjust" data-id="${user.id}">调账</button></td>
+    <td><div class="button-row">
+      <button class="ghost-btn" data-action="adjust" data-id="${user.id}">调账</button>
+      <button class="ghost-btn" data-action="reset-password" data-id="${user.id}">重置密码</button>
+    </div></td>
   </tr>`;
 }
 
 export function renderLedger(item) {
   return `<tr>
     <td>${escapeHtml(item.email)}</td>
-    <td>${escapeHtml(item.type)}</td>
+    <td>${escapeHtml(ledgerTypeLabel(item.type))}</td>
     <td>${item.points}</td>
     <td>${item.balanceAfter}</td>
     <td>${escapeHtml(item.note || '')}</td>
@@ -44,7 +58,7 @@ export function renderTable({ headers, rows }, emptyText) {
 
 export function renderAudit(item) {
   return `<article class="order-card">
-    <strong>${escapeHtml(item.adminEmail)} · ${escapeHtml(item.action)}</strong>
+    <strong>${escapeHtml(item.adminEmail)} · ${escapeHtml(auditActionLabel(item.action))}</strong>
     <p>${escapeHtml(item.targetType)} #${escapeHtml(item.targetId)}</p>
     <p>${escapeHtml(item.detailJson)}</p>
   </article>`;

@@ -34,8 +34,13 @@ export function requestContext({ logger, sensitiveValues = [] }) {
   };
 }
 
+// sensitiveValues 可以是数组，也可以是返回数组的函数（AI Key 可在后台随时修改）。
+function resolveSensitiveValues(sensitiveValues) {
+  return typeof sensitiveValues === 'function' ? sensitiveValues() : sensitiveValues;
+}
+
 export function redactLogText(value, sensitiveValues = []) {
-  const text = sensitiveValues
+  const text = resolveSensitiveValues(sensitiveValues)
     .filter((secret) => typeof secret === 'string' && secret.length > 0)
     .reduce((result, secret) => result.replaceAll(secret, REDACTED), String(value));
   return text

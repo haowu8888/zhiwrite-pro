@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { createTestApp, LOCAL_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 
 test('local admin can list users and point ledger', async () => {
   const context = createTestApp();
@@ -11,9 +11,9 @@ test('local admin can list users and point ledger', async () => {
   const ledger = await request(context.app).get('/api/admin/point-ledger').expect(200);
 
   assert.equal(users.body.users.length, 1);
-  assert.equal(users.body.users[0].email, LOCAL_USER_EMAIL);
+  assert.equal(users.body.users[0].email, TEST_USER_EMAIL);
   assert.equal(ledger.body.items.length, 1);
-  assert.equal(ledger.body.items[0].email, LOCAL_USER_EMAIL);
+  assert.equal(ledger.body.items[0].email, TEST_USER_EMAIL);
   context.db.close();
 });
 
@@ -97,13 +97,13 @@ test('admin can filter users and point ledger by email and type', async () => {
     .expect(200);
 
   const ledger = await request(context.app)
-    .get(`/api/admin/point-ledger?email=${encodeURIComponent(LOCAL_USER_EMAIL)}&type=grant`)
+    .get(`/api/admin/point-ledger?email=${encodeURIComponent(TEST_USER_EMAIL)}&type=grant`)
     .expect(200);
 
   assert.equal(users.body.users.length, 1);
-  assert.equal(users.body.users[0].email, LOCAL_USER_EMAIL);
+  assert.equal(users.body.users[0].email, TEST_USER_EMAIL);
   assert.equal(ledger.body.items.length, 1);
-  assert.equal(ledger.body.items[0].email, LOCAL_USER_EMAIL);
+  assert.equal(ledger.body.items[0].email, TEST_USER_EMAIL);
   assert.equal(ledger.body.items[0].type, 'grant');
   context.db.close();
 });

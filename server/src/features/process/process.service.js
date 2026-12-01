@@ -1,6 +1,7 @@
-import { badRequest, conflict } from '../../shared/errors.js';
+import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { runTransaction } from '../../db/transaction.js';
-import { createAiClient } from './ai.client.js';
+import { buildRewriteMessages } from './ai.client.js';
+import { findMissingProtectTerms } from './protect-terms.js';
 import { consoleLogger, logError, redactLogText } from '../../shared/logger.js';
 
 const REWRITE_MODES = new Set(['academic', 'business', 'plain']);
@@ -21,10 +22,9 @@ export function estimatePoints(text) {
   };
 }
 
-export function createProcessService({ db, config, pointsService, aiFetch, logger = consoleLogger }) {
-  const callAi = createAiClient({ config, aiFetch });
+export function createProcessService({ db, aiSettings, callChat, pointsService, logger = consoleLogger }) {
   const pendingJobs = new Set();
-  const sensitiveValues = [config.aiApiKey];
+  const sensitiveValues = () => aiSettings.sensitiveValues();
 
   return {
     estimate({ userId, text }) {
@@ -36,42 +36,49 @@ export function createProcessService({ db, config, pointsService, aiFetch, logge
     },
 
     async process(input) {
-      const { userId, text } = input;
+      const { userId } = input;
+      const text = String(input.text || '').trim();
       const estimate = this.estimate({ userId, text });
       const options = normalizeRewriteOptions(input);
       if (estimate.balance < estimate.pointsRequired) {
         throw badRequest('积分余额不足');
       }
+      const settings = aiSettings.requireSettings();
 
       const job = createProcessingJob({ db, userId, text, estimate, options });
 
-      const output = await trackJob({ jobId: job.lastInsertRowid, text, options, estimate });
+      const output = await trackJob({ jobId: job.lastInsertRowid, text, options, estimate, settings });
       return buildProcessResult({ userId, output, estimate });
     },
 
     createJob(input) {
-      const { userId, text } = input;
+      const { userId } = input;
+      const text = String(input.text || '').trim();
       const estimate = this.estimate({ userId, text });
       const options = normalizeRewriteOptions(input);
       if (estimate.balance < estimate.pointsRequired) {
         throw badRequest('积分余额不足');
       }
+      const settings = aiSettings.requireSettings();
       const job = createProcessingJob({ db, userId, text, estimate, options });
-      trackJob({ jobId: job.lastInsertRowid, text, options, estimate });
+      trackJob({ jobId: job.lastInsertRowid, text, options, estimate, settings });
       return this.getJob({ userId, jobId: Number(job.lastInsertRowid) });
     },
 
     getJob({ userId, jobId }) {
       const job = selectJob(db, userId, jobId);
       if (!job) {
-        throw badRequest('处理任务不存在');
+        throw notFound('处理任务不存在');
       }
-      return job;
+      return withProtectCheck(job);
     },
 
     retryHistory({ userId, jobId }) {
       const job = selectJob(db, userId, jobId);
-      if (!job?.inputText) {
+      if (!job) {
+        throw notFound('处理任务不存在');
+      }
+      if (!job.inputText) {
         throw badRequest('历史记录缺少原文，不能重新处理');
       }
       const options = parseOptions(job.optionsJson);
@@ -112,8 +119,8 @@ export function createProcessService({ db, config, pointsService, aiFetch, logge
     }
   }
 
-  async function completeJob({ jobId, text, options, estimate }) {
-    const output = await callAi({ text, options });
+  async function completeJob({ jobId, text, options, estimate, settings }) {
+    const output = await callChat(settings, buildRewriteMessages({ text, options }));
     runTransaction(db, () => {
       pointsService.consumePoints({
         userId: selectJobOwner(db, jobId),
@@ -173,7 +180,7 @@ function createProcessingJob({ db, userId, text, estimate, options }) {
       userId,
       estimate.chars,
       previewText(text),
-      String(text || '').trim(),
+      text,
       JSON.stringify(options)
     );
   } catch (err) {
@@ -231,6 +238,11 @@ function listJobs(db, userId, filters) {
     ORDER BY id DESC
     LIMIT ?
   `).all(...params, HISTORY_LIMIT);
+}
+
+function withProtectCheck(job) {
+  const options = parseOptions(job.optionsJson);
+  return { ...job, missingProtectTerms: findMissingProtectTerms(options.protect, job.output) };
 }
 
 function parseOptions(raw) {

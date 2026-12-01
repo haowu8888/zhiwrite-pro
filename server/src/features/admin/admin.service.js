@@ -1,17 +1,18 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import { runTransaction } from '../../db/transaction.js';
 import { badRequest, conflict, forbidden } from '../../shared/errors.js';
+import { getSummary } from './admin.summary.js';
 import {
-  getSummary,
   listPointLedger,
   pagePointLedger,
   pageRechargeOrders,
   pageUsers,
   listRechargeOrders,
-  listUsers
+  listUsers,
+  pageAuditLogs
 } from './admin.queries.js';
 
-export function createAdminService({ db, config, pointsService }) {
+export function createAdminService({ db, config, pointsService, authService }) {
   return {
     listRechargeOrders: (filters = {}) => listRechargeOrders(db, filters),
     pageRechargeOrders: (filters = {}) => pageRechargeOrders(db, filters),
@@ -19,14 +20,15 @@ export function createAdminService({ db, config, pointsService }) {
     pageUsers: (filters = {}) => pageUsers(db, filters),
     listPointLedger: (filters = {}) => listPointLedger(db, filters),
     pagePointLedger: (filters = {}) => pagePointLedger(db, filters),
-    exportRechargeOrdersCsv: () => listRechargeOrders(db),
-    exportUsersCsv: () => listUsers(db),
-    exportPointLedgerCsv: () => listPointLedger(db),
+    exportRechargeOrdersCsv: (filters = {}) => listRechargeOrders(db, filters),
+    exportUsersCsv: (filters = {}) => listUsers(db, filters),
+    exportPointLedgerCsv: (filters = {}) => listPointLedger(db, filters),
     getSummary: () => getSummary(db),
     approveOrder: (input) => approveOrder({ ...input, db, pointsService }),
     rejectOrder: (input) => rejectOrder({ ...input, db }),
     adjustPoints: (input) => adjustPoints({ ...input, db, pointsService }),
-    listAuditLogs: () => listAuditLogs(db),
+    pageAuditLogs: (filters = {}) => pageAuditLogs(db, filters),
+    resetPassword: (input) => resetPassword({ ...input, db, authService }),
     getProofPath: (orderId) => getProofPath({ db, config, orderId })
   };
 }
@@ -93,14 +95,16 @@ function adjustPoints({ db, pointsService, userId, adminId, points, reason }) {
   });
 }
 
-function listAuditLogs(db) {
-  return db.prepare(`
-    SELECT a.id, u.email AS adminEmail, a.action, a.target_type AS targetType,
-      a.target_id AS targetId, a.detail_json AS detailJson, a.created_at AS createdAt
-    FROM audit_logs a
-    JOIN users u ON u.id = a.admin_id
-    ORDER BY a.id DESC
-  `).all();
+async function resetPassword({ db, authService, userId, adminId, password }) {
+  await authService.resetPassword({ userId, password });
+  writeAudit(db, {
+    adminId,
+    action: 'password_reset',
+    targetType: 'user',
+    targetId: String(userId),
+    detail: {}
+  });
+  return { ok: true };
 }
 
 function getProofPath({ db, config, orderId }) {

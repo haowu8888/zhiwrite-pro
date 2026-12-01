@@ -7,12 +7,10 @@ try {
   const page = await browser.newPage();
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: '智写无忧 Pro' }).waitFor();
-  await page.getByText('本地账户已就绪，可以开始处理文本。', { exact: true }).waitFor();
-  await page.getByRole('button', { name: '充值' }).click();
-  await page.getByRole('heading', { name: '充值积分' }).waitFor();
-  await page.getByRole('button', { name: '关闭' }).click();
-  await page.getByRole('button', { name: '历史' }).click();
-  await page.getByRole('heading', { name: '处理历史' }).waitFor();
+  await page.getByText('请先登录或注册账号。', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '登录 / 注册' }).click();
+  await page.getByRole('heading', { name: '登录 / 注册' }).waitFor();
+  await page.locator('#closeAuthBtn').click();
 } finally {
   await browser.close();
 }

@@ -119,7 +119,7 @@ test('deployment files document volumes and production env', () => {
   assert.match(compose, /healthcheck:/);
   assert.match(compose, /data:/);
   assert.match(compose, /backups:/);
-  assert.match(productionEnv, /AI_API_KEY=/);
+  assert.doesNotMatch(productionEnv, /AI_API_KEY=/);
   assert.doesNotMatch(productionEnv, /SMTP_/);
   assert.doesNotMatch(productionEnv, /JWT_SECRET=/);
 });

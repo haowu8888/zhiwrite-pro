@@ -1,5 +1,7 @@
 import { apiRequest, escapeHtml } from './api.js';
 import { renderDiff } from './diff.js';
+import { jobStatusLabel } from './labels.js';
+import { showError as showErrorToast, toast } from './ui.js';
 
 export { renderDiff } from './diff.js';
 
@@ -16,10 +18,10 @@ export function createProcessController({ state, auth, points, setStatus }) {
 function bindProcessEvents(context) {
   const { nodes, setStatus } = context;
   nodes.input.addEventListener('input', () => handleInput(context));
-  nodes.startBtn.addEventListener('click', () => start(context).catch((err) => showError(err, setStatus)));
-  document.getElementById('historyBtn').addEventListener('click', () => openHistory(context).catch((err) => showError(err, setStatus)));
+  nodes.startBtn.addEventListener('click', () => start(context).catch((err) => reportError(err, setStatus)));
+  document.getElementById('historyBtn').addEventListener('click', () => openHistory(context).catch((err) => reportError(err, setStatus)));
   nodes.closeHistoryBtn.addEventListener('click', () => nodes.historyDialog.close());
-  nodes.historyFilterBtn.addEventListener('click', () => openHistory(context).catch((err) => showError(err, setStatus)));
+  nodes.historyFilterBtn.addEventListener('click', () => renderHistory(context).catch((err) => reportError(err, setStatus)));
   nodes.viewResultBtn.addEventListener('click', () => showOutputView(nodes, context.viewState, 'result'));
   nodes.viewDiffBtn.addEventListener('click', () => showOutputView(nodes, context.viewState, 'diff'));
   nodes.viewSourceBtn.addEventListener('click', () => showOutputView(nodes, context.viewState, 'source'));
@@ -35,7 +37,7 @@ async function start(context) {
   const { nodes, state, auth, points, setStatus } = context;
   if (!state.user) return auth.open();
   const text = nodes.input.value.trim();
-  if (!text) return alert('请输入原文');
+  if (!text) return toast('请先在原稿栏粘贴要改写的文本。');
 
   const payload = buildProcessPayload(nodes, text);
   await withButtonLoading(nodes.startBtn, '处理中...', async () => {
@@ -54,6 +56,11 @@ async function openHistory(context) {
   const { nodes, state, auth } = context;
   if (!state.user) return auth.open();
   nodes.historyDialog.showModal();
+  await renderHistory(context);
+}
+
+async function renderHistory(context) {
+  const { nodes } = context;
   const query = buildHistoryQuery(nodes);
   const data = await apiRequest(`/api/process/history?${query.toString()}`);
   nodes.historyList.innerHTML = data.items.map(renderHistoryItem).join('') || '<p>暂无处理历史</p>';
@@ -63,10 +70,12 @@ async function openHistory(context) {
 function bindHistoryActions(context) {
   const { nodes, setStatus } = context;
   nodes.historyList.querySelectorAll('[data-retry-id]').forEach((button) => {
-    button.onclick = () => retryHistory(context, button.dataset.retryId).catch((err) => showError(err, setStatus));
+    button.onclick = () => retryHistory(context, button.dataset.retryId).catch((err) => reportError(err, setStatus));
   });
   nodes.historyList.querySelectorAll('[data-copy-output]').forEach((button) => {
-    button.onclick = () => navigator.clipboard.writeText(button.dataset.copyOutput || '');
+    button.onclick = () => navigator.clipboard.writeText(button.dataset.copyOutput || '')
+      .then(() => toast('已复制到剪贴板。', { tone: 'success' }))
+      .catch(() => toast('复制失败：浏览器没有授予剪贴板权限。', { tone: 'error' }));
   });
 }
 
@@ -77,7 +86,8 @@ async function retryHistory(context, jobId) {
   setStatus('历史任务已重新提交。');
   renderCompletedJob(context, await waitForJob(data.job.id, setStatus));
   await points.refreshBalance();
-  await openHistory(context);
+  // 用户可能在等待期间关掉了历史弹窗，只刷新列表，不强行重新弹出。
+  if (context.nodes.historyDialog.open) await renderHistory(context);
 }
 
 function restoreRetryInput({ nodes, viewState, points }, job) {
@@ -123,10 +133,19 @@ function renderCompletedJob(context, job) {
   nodes.outputCount.textContent = `${viewState.lastResult.length} 字`;
   nodes.diffOutput.innerHTML = renderDiff(viewState.lastSource, viewState.lastResult);
   showOutputView(nodes, viewState, 'result');
-  setStatus(`处理完成，已扣 ${job.pointsCharged} 积分。`);
+  setStatus(`处理完成，已扣 ${job.pointsCharged} 积分。${protectWarning(job)}`);
+}
+
+function protectWarning(job) {
+  const missing = job.missingProtectTerms || [];
+  return missing.length ? `注意：结果中缺少保护词「${missing.join('、')}」，请检查后手动修正。` : '';
 }
 
 function showOutputView(nodes, viewState, view) {
+  const viewButtons = { result: nodes.viewResultBtn, diff: nodes.viewDiffBtn, source: nodes.viewSourceBtn };
+  for (const [name, button] of Object.entries(viewButtons)) {
+    button.setAttribute('aria-pressed', String(name === view));
+  }
   nodes.output.classList.toggle('hidden', view === 'diff');
   nodes.diffOutput.classList.toggle('hidden', view !== 'diff');
   if (view === 'source') nodes.output.value = viewState.lastSource;
@@ -144,13 +163,13 @@ function scheduleEstimate(context) {
     return;
   }
   viewState.estimateTimer = setTimeout(() => {
-    points.estimate(text).catch((err) => showError(err, setStatus));
+    points.estimate(text).catch((err) => reportError(err, setStatus));
   }, ESTIMATE_DEBOUNCE_MS);
 }
 
-function showError(err, setStatus) {
+function reportError(err, setStatus) {
   setStatus(err.message);
-  alert(err.message);
+  showErrorToast(err);
 }
 
 function getProcessNodes() {
@@ -197,7 +216,7 @@ function buildHistoryQuery(nodes) {
 function renderHistoryItem(item) {
   const output = item.output || item.outputPreview || '';
   return `<article class="order-card">
-    <strong>${escapeHtml(item.status)} · ${item.inputChars} 字 · ${item.chargedPoints} 积分</strong>
+    <strong>${escapeHtml(jobStatusLabel(item.status))}，${item.inputChars} 字，扣 ${item.chargedPoints} 积分</strong>
     <p>输入：${escapeHtml(item.inputPreview || '')}</p>
     <p>输出：${escapeHtml(item.outputPreview || '')}</p>
     ${item.errorMessage ? `<p class="danger">${escapeHtml(item.errorMessage)}</p>` : ''}

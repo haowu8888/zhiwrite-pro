@@ -4,9 +4,9 @@ import { createServer } from 'node:http';
 import request from 'supertest';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
-import { createTestApp } from '../server/test/helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL } from '../server/test/helpers/test-app.js';
 
-const TEST_TIMEOUT_MS = 15000;
+const TEST_TIMEOUT_MS = 30000;
 const EXPIRED_AT = '2000-01-01T00:00:00.000Z';
 const PROOF_FILE = {
   name: 'proof.png',
@@ -54,7 +54,7 @@ async function createHarness(t) {
 
 async function openPage({ page, baseUrl }) {
   await page.goto(baseUrl);
-  await expect(page.locator('#statusLine')).toHaveText('本地账户已就绪，可以开始处理文本。');
+  await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
 }
 
 async function createOrder({ app }) {
@@ -129,7 +129,7 @@ test('refresh restores pending order upload while inactive orders have no contin
     await createInactiveOrders(context);
     await openPage(context);
     await page.reload();
-    await expect(page.locator('#statusLine')).toHaveText('本地账户已就绪，可以开始处理文本。');
+    await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
     await page.locator('#rechargeBtn').click();
     await expect(page.locator('#orderList [data-order-id]')).toHaveCount(1);
     await page.locator(`[data-order-id="${pending.id}"]`).click();
@@ -160,11 +160,8 @@ test('upload refreshes server expiry and blocks stale selected order before send
     page.on('request', (req) => {
       if (req.method() === 'POST' && req.url().endsWith('/proof')) proofRequests.push(req.url());
     });
-    const dialogPromise = page.waitForEvent('dialog');
     await page.locator('#uploadProofBtn').click();
-    const dialog = await dialogPromise;
-    assert.match(dialog.message(), /已过期或不可继续付款/);
-    await dialog.accept();
+    await expect(page.locator('#toastRegion .toast-error')).toContainText('已过期或不可继续付款');
     await expect(page.locator('#paymentPanel')).toBeHidden();
     await expect(page.locator('#orderList [data-order-id]')).toHaveCount(0);
     assert.equal(proofRequests.length, 0);

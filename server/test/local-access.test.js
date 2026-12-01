@@ -23,6 +23,7 @@ test('loopback aliases can submit with the configured protocol and port', async 
 test('malicious host names are rejected even without an Origin header', async (t) => {
   const context = createTestApp();
   t.after(() => context.db.close());
+  const usersBefore = context.db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
 
   for (const host of ['evil.example', 'localhost.evil', 'evil.localhost', 'user@localhost', 'localhost/path']) {
     const response = await request(context.app).get('/api/admin/users')
@@ -30,7 +31,7 @@ test('malicious host names are rejected even without an Origin header', async (t
     assert.equal(response.body.code, 'HOST_FORBIDDEN');
     assert.ok(response.body.requestId);
   }
-  assert.equal(context.db.prepare('SELECT COUNT(*) AS total FROM users').get().total, 0);
+  assert.equal(context.db.prepare('SELECT COUNT(*) AS total FROM users').get().total, usersBefore);
 });
 
 test('local requests without Origin retain health and CLI API access', async (t) => {

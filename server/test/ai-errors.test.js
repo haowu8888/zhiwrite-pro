@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { createTestApp, LOCAL_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 
 const INVALID_AI_RESPONSES = Object.freeze([
   ['invalid JSON', '<html>upstream error</html>'],
@@ -17,7 +17,7 @@ const INVALID_AI_RESPONSES = Object.freeze([
 ]);
 
 function assertUnchargedFailure(context) {
-  const user = context.db.prepare('SELECT points_balance FROM users WHERE email = ?').get(LOCAL_USER_EMAIL);
+  const user = context.db.prepare('SELECT points_balance FROM users WHERE email = ?').get(TEST_USER_EMAIL);
   const job = context.db.prepare('SELECT status, charged_points, output_text FROM process_jobs').get();
   const charges = context.db.prepare("SELECT COUNT(*) AS count FROM point_ledger WHERE type = 'consume'").get();
   assert.equal(user.points_balance, 2);
@@ -79,7 +79,7 @@ test('ai 401 is exposed as AI_AUTH_FAILED without charging points', async () => 
 
   const user = context.db
     .prepare('SELECT points_balance FROM users WHERE email = ?')
-    .get(LOCAL_USER_EMAIL);
+    .get(TEST_USER_EMAIL);
   assert.equal(response.body.code, 'AI_AUTH_FAILED');
   assert.equal(user.points_balance, 2);
   context.db.close();

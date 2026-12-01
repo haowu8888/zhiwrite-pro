@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import request from 'supertest';
-import { createTestApp, loginUser } from './helpers/test-app.js';
+import { createTestApp, loginUser, seedAiSettings } from './helpers/test-app.js';
 
 const SERVER_TEST_TIMEOUT_MS = 15000;
 const HOST = '127.0.0.1';
@@ -28,11 +28,11 @@ async function close(server) {
 
 function startInstance({ context, port, aiBaseUrl }) {
   const origin = `http://${HOST}:${port}`;
+  seedAiSettings(context.db, { baseUrl: aiBaseUrl, apiKey: 'test-key', timeoutMs: 1000 });
   const child = spawn(process.execPath, ['--no-warnings', 'server/src/server.js'], {
     cwd: process.cwd(), windowsHide: true,
     env: { ...process.env, HOST, PORT: String(port), APP_ORIGIN: origin,
-      DATABASE_PATH: join(context.root, 'app.sqlite'), UPLOAD_DIR: join(context.root, 'uploads'),
-      AI_BASE_URL: aiBaseUrl, AI_MODEL: 'test-model', AI_API_KEY: 'test-key', AI_TIMEOUT_MS: '1000' }
+      DATABASE_PATH: join(context.root, 'app.sqlite'), UPLOAD_DIR: join(context.root, 'uploads') }
   });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
@@ -82,11 +82,13 @@ test('normal server startup recovers persisted jobs and accepts a new processing
     t.after(() => stopInstance(instance));
     await instance.ready;
 
-    const recovered = await request(instance.origin).get(`/api/process/jobs/${context.jobId}`).expect(200);
+    const recovered = await request(instance.origin).get(`/api/process/jobs/${context.jobId}`)
+      .set('Cookie', context.cookie).expect(200);
     assert.equal(recovered.body.job.status, 'failed');
     assert.match(recovered.body.job.errorMessage, /服务重启/);
     assert.equal(recovered.body.job.inputText, SOURCE);
-    const processed = await request(instance.origin).post('/api/process').send({ text: '新原文' }).expect(200);
+    const processed = await request(instance.origin).post('/api/process')
+      .set('Cookie', context.cookie).send({ text: '新原文' }).expect(200);
     assert.equal(processed.body.output, '重启后改写');
     assert.equal(processed.body.pointsCharged, 1);
     assert.match(instance.output(), /process_jobs_interrupted/);

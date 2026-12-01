@@ -3,7 +3,8 @@ import { createPointsController } from './points.js';
 import { createProcessController } from './process.js';
 import { createRechargeController } from './recharge.js';
 import { createAdminController } from './admin.js';
-import { buildWordHtml } from './api.js';
+import { buildWordHtml, saveBlob } from './api.js';
+import { showError, toast } from './ui.js';
 
 const state = { user: null };
 const statusLine = document.getElementById('statusLine');
@@ -21,29 +22,27 @@ const auth = createAuthController({
 
 createProcessController({ state, auth, points, setStatus });
 createRechargeController({ state, auth, points, setStatus });
-createAdminController({ setStatus, refreshBalance: points.refreshBalance });
+createAdminController({ refreshBalance: points.refreshBalance, onAiSettingsChange: () => auth.loadMe() });
 
 document.getElementById('copyBtn').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(document.getElementById('outputText').value);
-  setStatus('结果已复制。');
+  try {
+    await navigator.clipboard.writeText(document.getElementById('outputText').value);
+    toast('已复制到剪贴板。', { tone: 'success' });
+  } catch {
+    toast('复制失败：浏览器没有授予剪贴板权限，请手动选中文字复制。', { tone: 'error' });
+  }
 });
 
 document.getElementById('exportBtn').addEventListener('click', () => {
   const text = document.getElementById('outputText').value;
   if (!text) {
-    alert('没有可导出的内容');
+    toast('还没有改写结果，先处理一段文本再导出。');
     return;
   }
-  const blob = new Blob([buildWordHtml(text)], {
-    type: 'application/msword'
-  });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = '降重结果.doc';
-  link.click();
+  saveBlob(new Blob([buildWordHtml(text)], { type: 'application/msword' }), '改写结果.doc');
 });
 
 auth.loadMe().catch((err) => {
   setStatus(err.message);
-  alert(err.message);
+  showError(err);
 });

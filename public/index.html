@@ -7,79 +7,111 @@
   <title>智写无忧 Pro</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/components.css">
+  <link rel="stylesheet" href="/assets/feedback.css">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">跳到正文</a>
+  <div class="app">
   <header class="topbar">
     <div class="brand-block">
       <h1>智写无忧 Pro</h1>
-      <p>本地账户积分版 · 人工充值审核</p>
+      <p>论文降重、商务润色与通俗改写</p>
     </div>
     <div class="account-bar">
-      <span id="userEmail">本地账户</span>
-      <strong id="pointsBalance">0 积分</strong>
-      <button id="rechargeBtn" class="primary-btn">充值</button>
-      <button id="historyBtn" class="ghost-btn">历史</button>
-      <button id="adminBtn" class="ghost-btn hidden">后台</button>
+      <span id="userEmail" class="account-email">未登录</span>
+      <strong id="pointsBalance" class="balance">0 积分</strong>
+      <button id="loginBtn" class="primary-btn">登录 / 注册</button>
+      <button id="rechargeBtn" class="ghost-btn">充值</button>
+      <button id="historyBtn" class="text-btn">历史</button>
+      <button id="adminBtn" class="text-btn hidden">后台</button>
+      <button id="logoutBtn" class="text-btn hidden">退出</button>
     </div>
   </header>
 
-  <main id="mainContent" class="workspace" tabindex="-1">
-    <section class="editor-box">
-      <div class="editor-header">
-        <h2>待处理原文 <span id="inputCount">0 字</span></h2>
-        <span id="estimateBadge">预计扣 0 积分</span>
-      </div>
-      <label class="sr-only" for="protect">保护词汇</label>
-      <input id="protect" class="protect-input" name="protect" autocomplete="off" placeholder="保护词汇，如 Vue、API、专有名词">
-      <div class="options-grid" aria-label="处理选项">
-        <label for="rewriteMode">模式
+  <main id="mainContent" class="desk" tabindex="-1">
+    <div class="sheet">
+      <div class="toolbar" role="group" aria-label="处理选项">
+        <label class="field" for="rewriteMode"><span>模式</span>
           <select id="rewriteMode" name="rewriteMode">
             <option value="academic">学术降重</option>
             <option value="business">商务润色</option>
             <option value="plain">通俗改写</option>
           </select>
         </label>
-        <label for="rewriteTone">语气
+        <label class="field" for="rewriteTone"><span>语气</span>
           <select id="rewriteTone" name="rewriteTone">
             <option value="formal">正式</option>
             <option value="natural">自然</option>
             <option value="concise">简洁</option>
           </select>
         </label>
-        <label for="rewriteLength">长度
+        <label class="field" for="rewriteLength"><span>篇幅</span>
           <select id="rewriteLength" name="rewriteLength">
             <option value="keep">保持篇幅</option>
             <option value="shorter">压缩一点</option>
             <option value="longer">展开一点</option>
           </select>
         </label>
+        <label class="field field-grow" for="protect"><span>保护词</span>
+          <input id="protect" name="protect" autocomplete="off" placeholder="不希望被改动的词，用顿号或逗号分隔，如 Vue、API">
+        </label>
       </div>
-      <label class="sr-only" for="inputText">待处理原文</label>
-      <textarea id="inputText" name="inputText" autocomplete="off" placeholder="请粘贴论文、文案或段落内容..."></textarea>
-    </section>
 
-    <section class="editor-box">
-      <div class="editor-header">
-        <h2>重构结果 <span id="outputCount">0 字</span></h2>
-        <div class="button-row">
-          <button id="viewResultBtn" class="ghost-btn">结果</button>
-          <button id="viewDiffBtn" class="ghost-btn">对比</button>
-          <button id="viewSourceBtn" class="ghost-btn">原文</button>
-          <button id="copyBtn" class="ghost-btn">复制</button>
-          <button id="exportBtn" class="ghost-btn">导出 Word</button>
-        </div>
+      <div class="panes">
+        <section class="pane" aria-labelledby="sourceTitle">
+          <div class="pane-head">
+            <h2 id="sourceTitle">原稿 <span id="inputCount" class="count">0 字</span></h2>
+            <span id="estimateBadge" class="estimate">预计扣 0 积分</span>
+          </div>
+          <label class="sr-only" for="inputText">原稿</label>
+          <textarea id="inputText" name="inputText" autocomplete="off" placeholder="把论文、文案或段落粘贴到这里"></textarea>
+        </section>
+
+        <section class="pane pane-result" aria-labelledby="resultTitle">
+          <div class="pane-head">
+            <h2 id="resultTitle">改稿 <span id="outputCount" class="count">0 字</span></h2>
+            <div class="button-row">
+              <div class="segmented" role="group" aria-label="查看方式">
+                <button id="viewResultBtn" aria-pressed="true">结果</button>
+                <button id="viewDiffBtn" aria-pressed="false">对比</button>
+                <button id="viewSourceBtn" aria-pressed="false">原文</button>
+              </div>
+              <button id="copyBtn" class="text-btn">复制</button>
+              <button id="exportBtn" class="text-btn">导出 Word</button>
+            </div>
+          </div>
+          <label class="sr-only" for="outputText">改稿</label>
+          <textarea id="outputText" name="outputText" placeholder="改写结果会显示在这里" readonly></textarea>
+          <div id="diffOutput" class="diff-output hidden" aria-live="polite"></div>
+        </section>
       </div>
-      <label class="sr-only" for="outputText">重构结果</label>
-      <textarea id="outputText" name="outputText" placeholder="等待处理..." readonly></textarea>
-      <div id="diffOutput" class="diff-output hidden" aria-live="polite"></div>
-    </section>
+
+      <div class="actionbar">
+        <p id="statusLine" aria-live="polite">账户加载中...</p>
+        <button id="startBtn" class="start-btn">开始改写</button>
+      </div>
+    </div>
   </main>
+  </div>
 
-  <section class="controls">
-    <button id="startBtn" class="start-btn">开始智能处理</button>
-    <p id="statusLine" aria-live="polite">本地账户加载中...</p>
-  </section>
+  <dialog id="authDialog" class="dialog">
+    <form id="authForm" class="dialog-panel" method="dialog" novalidate>
+      <div class="dialog-title">
+        <h2>登录 / 注册</h2>
+        <button id="closeAuthBtn" type="button" class="text-btn">关闭</button>
+      </div>
+      <label for="authEmail">邮箱</label>
+      <input id="authEmail" name="email" type="email" autocomplete="username" spellcheck="false" required>
+      <label for="authPassword">密码（至少 8 位）</label>
+      <input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+      <p class="form-hint">新用户注册即送 2 积分。忘记密码请联系管理员重置。</p>
+      <p id="authError" class="form-error hidden" role="alert"></p>
+      <div class="button-row">
+        <button id="loginSubmitBtn" type="submit" class="primary-btn">登录</button>
+        <button id="registerSubmitBtn" type="button" class="ghost-btn">注册新账号</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="rechargeDialog" class="dialog">
     <div class="dialog-panel wide">
@@ -112,11 +144,44 @@
   <dialog id="adminDialog" class="dialog">
     <div class="dialog-panel wide">
       <div class="dialog-title">
-        <h2>充值审核后台</h2>
+        <h2>管理后台</h2>
         <button id="closeAdminBtn" class="text-btn">关闭</button>
       </div>
+      <section class="ai-settings" aria-labelledby="aiSettingsTitle">
+        <div class="section-head">
+          <h3 id="aiSettingsTitle">AI 模型</h3>
+          <span id="aiSettingsState" class="state-badge">读取中</span>
+        </div>
+        <p class="form-hint">兼容 OpenAI Chat Completions 接口的服务都可以用。API Key 只保存在服务器，页面上只显示尾号。</p>
+        <form id="aiSettingsForm" class="ai-settings-form" novalidate>
+          <label for="aiBaseUrl">接口地址
+            <input id="aiBaseUrl" name="baseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1">
+          </label>
+          <label for="aiApiKey">API Key
+            <input id="aiApiKey" name="apiKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="sk-...">
+          </label>
+          <label for="aiModel">模型名称
+            <span class="input-with-action">
+              <input id="aiModel" name="model" autocomplete="off" spellcheck="false" placeholder="手动填写，或点右边获取">
+              <button id="aiModelsBtn" type="button" class="ghost-btn">获取模型</button>
+            </span>
+          </label>
+          <label for="aiTimeout">超时（秒）
+            <input id="aiTimeout" name="timeoutSeconds" type="number" inputmode="numeric" min="1" max="300" step="1" value="300">
+          </label>
+          <label id="aiModelPicker" class="ai-model-picker hidden" for="aiModelSelect">从接口返回的模型中选择
+            <select id="aiModelSelect"></select>
+          </label>
+          <p id="aiSettingsResult" class="ai-settings-result hidden" aria-live="polite"></p>
+          <div class="button-row">
+            <button id="aiTestBtn" type="button" class="ghost-btn">测试连接</button>
+            <button id="aiSaveBtn" type="submit" class="primary-btn">保存设置</button>
+          </div>
+        </form>
+      </section>
+      <h3>运营概况</h3>
       <div id="adminSummary" class="metric-grid"></div>
-      <h3>待审核订单</h3>
+      <h3>充值订单</h3>
       <div class="button-row">
         <button id="exportOrdersBtn" class="ghost-btn">导出订单 CSV</button>
         <button id="exportUsersBtn" class="ghost-btn">导出用户 CSV</button>
@@ -172,6 +237,11 @@
       </div>
       <h3>审计日志</h3>
       <div id="adminAudit" class="order-list compact"></div>
+      <div class="page-controls">
+        <button id="adminAuditPrev" class="ghost-btn">上一页</button>
+        <span id="adminAuditPage">第 1 页 / 共 0 条</span>
+        <button id="adminAuditNext" class="ghost-btn">下一页</button>
+      </div>
     </div>
   </dialog>
 
@@ -194,6 +264,25 @@
       <div id="processHistory" class="order-list"></div>
     </div>
   </dialog>
+
+  <dialog id="actionDialog" class="dialog action-dialog">
+    <form id="actionForm" class="dialog-panel" novalidate>
+      <div class="dialog-title">
+        <h2 id="actionTitle"></h2>
+      </div>
+      <p id="actionMessage" class="action-message hidden"></p>
+      <dl id="actionDetails" class="action-details hidden"></dl>
+      <div id="actionFields" class="action-fields"></div>
+      <p id="actionPreview" class="action-preview hidden" aria-live="polite"></p>
+      <p id="actionError" class="form-error hidden" role="alert"></p>
+      <div class="action-buttons">
+        <button id="actionCancel" type="button" class="ghost-btn">取消</button>
+        <button id="actionSubmit" type="submit" class="primary-btn">确定</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toastRegion" class="toast-region" popover="manual" aria-live="polite"></div>
 
   <script type="module" src="/assets/js/main.js"></script>
 </body>

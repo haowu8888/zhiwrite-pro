@@ -4,19 +4,18 @@ export function createPointsController({ state, setStatus }) {
   const balanceNode = document.getElementById('pointsBalance');
   const emailNode = document.getElementById('userEmail');
   const adminBtn = document.getElementById('adminBtn');
+  const loginBtn = document.getElementById('loginBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
   const estimateBadge = document.getElementById('estimateBadge');
   let estimateController = null;
 
   function renderAccount() {
-    if (!state.user) {
-      emailNode.textContent = '本地账户';
-      balanceNode.textContent = '0 积分';
-      adminBtn.classList.add('hidden');
-      return;
-    }
-    emailNode.textContent = state.user.email;
-    balanceNode.textContent = `${state.user.pointsBalance} 积分`;
-    adminBtn.classList.toggle('hidden', state.user.role !== 'admin');
+    const user = state.user;
+    emailNode.textContent = user ? user.email : '未登录';
+    balanceNode.textContent = `${user ? user.pointsBalance : 0} 积分`;
+    adminBtn.classList.toggle('hidden', user?.role !== 'admin');
+    loginBtn.classList.toggle('hidden', Boolean(user));
+    logoutBtn.classList.toggle('hidden', !user);
   }
 
   async function refreshBalance() {

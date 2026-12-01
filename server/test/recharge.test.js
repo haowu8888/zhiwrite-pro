@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { createTestApp, LOCAL_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00
@@ -75,7 +75,7 @@ test('admin approval credits points exactly once', async () => {
 
   const balance = context.db
     .prepare('SELECT points_balance FROM users WHERE email = ?')
-    .get(LOCAL_USER_EMAIL)
+    .get(TEST_USER_EMAIL)
     .points_balance;
 
   assert.equal(balance, 12);

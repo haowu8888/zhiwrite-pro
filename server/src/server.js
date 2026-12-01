@@ -34,7 +34,7 @@ async function shutdown() {
 }
 
 function handleShutdownError(err) {
-  logError({ logger: consoleLogger, err, event: 'shutdown_failed', sensitiveValues: [config.aiApiKey] });
+  logError({ logger: consoleLogger, err, event: 'shutdown_failed', sensitiveValues: app.locals.sensitiveValues });
   process.exitCode = 1;
 }
 

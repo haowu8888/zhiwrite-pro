@@ -1,4 +1,7 @@
 import { apiDownload, apiRequest } from './api.js';
+import { runAdminAction } from './admin-actions.js';
+import { createAiSettingsController } from './ai-settings.js';
+import { showError } from './ui.js';
 import {
   renderAudit,
   renderLedger,
@@ -10,11 +13,12 @@ import {
 
 const PAGE_SIZE = 20;
 
-export function createAdminController({ setStatus, refreshBalance }) {
+export function createAdminController({ refreshBalance, onAiSettingsChange }) {
   const state = {
     elements: getAdminElements(),
-    pages: { orders: 0, users: 0, ledger: 0 },
-    setStatus,
+    pages: { orders: 0, users: 0, ledger: 0, audit: 0 },
+    rows: { orders: new Map(), users: new Map() },
+    aiSettings: createAiSettingsController({ onChange: onAiSettingsChange }),
     refreshBalance
   };
   bindAdminEvents(state);
@@ -41,23 +45,26 @@ function getAdminElements() {
     usersPage: document.getElementById('adminUsersPage'),
     ledgerPrev: document.getElementById('adminLedgerPrev'),
     ledgerNext: document.getElementById('adminLedgerNext'),
-    ledgerPage: document.getElementById('adminLedgerPage')
+    ledgerPage: document.getElementById('adminLedgerPage'),
+    auditPrev: document.getElementById('adminAuditPrev'),
+    auditNext: document.getElementById('adminAuditNext'),
+    auditPage: document.getElementById('adminAuditPage')
   };
 }
 
 function bindAdminEvents(state) {
-  document.getElementById('adminBtn').addEventListener('click', () => openAdmin(state).catch(alertError));
+  document.getElementById('adminBtn').addEventListener('click', () => openAdmin(state).catch(showError));
   document.getElementById('closeAdminBtn').addEventListener('click', () => state.elements.dialog.close());
   document.getElementById('adminFilterBtn').addEventListener('click', () => reloadFirstPage(state, 'orders'));
   document.getElementById('adminUserFilterBtn').addEventListener('click', () => reloadFirstPage(state, 'users'));
   document.getElementById('adminLedgerFilterBtn').addEventListener('click', () => reloadFirstPage(state, 'ledger'));
   bindPaginationButtons(state);
-  bindExportButtons();
+  bindExportButtons(state);
 }
 
 async function openAdmin(state) {
   state.elements.dialog.showModal();
-  await refreshAdmin(state);
+  await Promise.all([state.aiSettings.load(), refreshAdmin(state)]);
 }
 
 async function refreshAdmin(state) {
@@ -79,6 +86,7 @@ async function loadOrders(state) {
   const query = buildOrderQuery(state.elements);
   addPaginationQuery(query, state.pages.orders);
   const data = await apiRequest(`/api/admin/recharge-orders?${query.toString()}`);
+  state.rows.orders = new Map(data.orders.map((order) => [String(order.id), order]));
   state.elements.list.innerHTML = renderTable({
     headers: ['订单号', '账户', '金额', '状态', '凭证', '操作'],
     rows: data.orders.map(renderOrder)
@@ -91,6 +99,7 @@ async function loadUsers(state) {
   const query = buildUserQuery(state.elements);
   addPaginationQuery(query, state.pages.users);
   const data = await apiRequest(`/api/admin/users?${query.toString()}`);
+  state.rows.users = new Map(data.users.map((user) => [String(user.id), user]));
   state.elements.usersList.innerHTML = renderTable({
     headers: ['账户', '角色', '余额', '操作'],
     rows: data.users.map(renderUser)
@@ -110,9 +119,12 @@ async function loadLedger(state) {
   updatePageControls(state.elements, 'ledger', data.meta);
 }
 
-async function loadAudit({ elements }) {
-  const data = await apiRequest('/api/admin/audit-logs');
-  elements.auditList.innerHTML = data.items.map(renderAudit).join('') || '<p>暂无审计日志</p>';
+async function loadAudit(state) {
+  const query = new URLSearchParams();
+  addPaginationQuery(query, state.pages.audit);
+  const data = await apiRequest(`/api/admin/audit-logs?${query.toString()}`);
+  state.elements.auditList.innerHTML = data.items.map(renderAudit).join('') || '<p>暂无审计日志</p>';
+  updatePageControls(state.elements, 'audit', data.meta);
 }
 
 function buildOrderQuery(elements) {
@@ -150,6 +162,7 @@ function bindPaginationButtons(state) {
   bindPagePair(state, 'orders', loadOrders, state.elements.ordersPrev, state.elements.ordersNext);
   bindPagePair(state, 'users', loadUsers, state.elements.usersPrev, state.elements.usersNext);
   bindPagePair(state, 'ledger', loadLedger, state.elements.ledgerPrev, state.elements.ledgerNext);
+  bindPagePair(state, 'audit', loadAudit, state.elements.auditPrev, state.elements.auditNext);
 }
 
 function bindPagePair(state, key, loader, prev, next) {
@@ -159,13 +172,13 @@ function bindPagePair(state, key, loader, prev, next) {
 
 function changePage(state, key, delta, loader) {
   state.pages[key] = Math.max(0, state.pages[key] + delta);
-  loader(state).catch(alertError);
+  loader(state).catch(showError);
 }
 
 function reloadFirstPage(state, key) {
   state.pages[key] = 0;
   const loaders = { orders: loadOrders, users: loadUsers, ledger: loadLedger };
-  loaders[key](state).catch(alertError);
+  loaders[key](state).catch(showError);
 }
 
 function updatePageControls(elements, key, meta) {
@@ -182,59 +195,24 @@ function bindActions(state) {
     ...state.elements.usersList.querySelectorAll('button')
   ];
   buttons.forEach((button) => {
-    button.onclick = () => handleAction(state, button).catch(alertError);
+    button.onclick = () => handleAction(state, button).catch(showError);
   });
 }
 
-function bindExportButtons() {
-  bindDownload('exportOrdersBtn', '/api/admin/exports/recharge-orders.csv', 'recharge-orders.csv');
-  bindDownload('exportUsersBtn', '/api/admin/exports/users.csv', 'users.csv');
-  bindDownload('exportLedgerBtn', '/api/admin/exports/point-ledger.csv', 'point-ledger.csv');
+// 导出沿用当前筛选条件，导出的就是列表里看到的范围（不分页）。
+function bindExportButtons({ elements }) {
+  bindDownload('exportOrdersBtn', 'recharge-orders.csv', () => buildOrderQuery(elements));
+  bindDownload('exportUsersBtn', 'users.csv', () => buildUserQuery(elements));
+  bindDownload('exportLedgerBtn', 'point-ledger.csv', () => buildLedgerQuery(elements));
 }
 
-function bindDownload(buttonId, path, filename) {
+function bindDownload(buttonId, filename, buildQuery) {
   document.getElementById(buttonId).onclick = () => {
-    apiDownload(path, filename).catch(alertError);
+    apiDownload(`/api/admin/exports/${filename}?${buildQuery().toString()}`, filename).catch(showError);
   };
 }
 
 async function handleAction(state, button) {
-  const id = button.dataset.id;
-  if (button.dataset.action === 'approve') await approveOrder(state, id);
-  else if (button.dataset.action === 'reject') await rejectOrder(state, id);
-  else await adjustUserPoints(state, id);
-  await Promise.all([refreshAdmin(state), state.refreshBalance()]);
-}
-
-async function approveOrder({ setStatus }, id) {
-  if (!confirm('确认审核通过该充值订单？')) return;
-  await apiRequest(`/api/admin/recharge-orders/${id}/approve`, { method: 'POST' });
-  setStatus('充值订单已通过。');
-}
-
-async function rejectOrder({ setStatus }, id) {
-  const reason = prompt('请输入拒绝原因');
-  if (!reason) return;
-  await apiRequest(`/api/admin/recharge-orders/${id}/reject`, {
-    method: 'POST',
-    body: JSON.stringify({ reason })
-  });
-  setStatus('充值订单已拒绝。');
-}
-
-async function adjustUserPoints({ setStatus }, userId) {
-  const points = Number(prompt('请输入调整积分，正数增加，负数扣除'));
-  if (!Number.isInteger(points) || points === 0) return;
-  const reason = prompt('请输入调账原因');
-  if (!reason || !confirm(`确认调整 ${points} 积分？`)) return;
-  await apiRequest(`/api/admin/users/${userId}/adjust-points`, {
-    method: 'POST',
-    body: JSON.stringify({ points, reason })
-  });
-  setStatus('积分调账已完成。');
-}
-
-function alertError(err) {
-  const suffix = err.requestId ? `\n请求编号：${err.requestId}` : '';
-  alert(`${err.message}${suffix}`);
+  const done = await runAdminAction(state, button.dataset.action, button.dataset.id);
+  if (done) await Promise.all([refreshAdmin(state), state.refreshBalance()]);
 }

@@ -2,16 +2,15 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// AI 模型配置在后台「AI 模型」里设置并保存在数据库，不再从环境变量读取。
 const REQUIRED_KEYS = Object.freeze([
   'DATABASE_PATH',
-  'UPLOAD_DIR',
-  'AI_BASE_URL',
-  'AI_MODEL',
-  'AI_API_KEY'
+  'UPLOAD_DIR'
 ]);
 const LISTEN_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '0.0.0.0', '::']);
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 3000;
+const MAX_PROXY_HOPS = 10;
 
 export function loadEnv() {
   return loadEnvFrom(process.env);
@@ -31,8 +30,7 @@ export function loadEnvFrom(source) {
     throw new Error('HOST 必须是回环地址，或容器使用的 0.0.0.0 / ::');
   }
   validateUrl('APP_ORIGIN', appOrigin);
-  validateUrl('AI_BASE_URL', source.AI_BASE_URL);
-  validateNumber('AI_TIMEOUT_MS', source.AI_TIMEOUT_MS || '60000', 1000, 300000);
+  validateNumber('TRUST_PROXY', source.TRUST_PROXY || '0', 0, MAX_PROXY_HOPS);
 
   return {
     host,
@@ -40,10 +38,7 @@ export function loadEnvFrom(source) {
     appOrigin: new URL(appOrigin).origin,
     databasePath: source.DATABASE_PATH,
     uploadDir: source.UPLOAD_DIR,
-    aiBaseUrl: source.AI_BASE_URL,
-    aiModel: source.AI_MODEL,
-    aiApiKey: source.AI_API_KEY,
-    aiTimeoutMs: Number(source.AI_TIMEOUT_MS || 60000)
+    trustProxy: Number(source.TRUST_PROXY || 0)
   };
 }
 

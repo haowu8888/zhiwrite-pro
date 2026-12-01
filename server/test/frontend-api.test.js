@@ -105,3 +105,10 @@ test('word export html escapes generated text', () => {
   );
   assert.doesNotMatch(html, /<script>/);
 });
+
+test('word export html declares utf-8 so Word does not decode Chinese as GBK', () => {
+  const html = buildWordHtml('中文');
+  assert.ok(html.startsWith('\ufeff'));
+  assert.match(html, /<meta charset="utf-8">/);
+  assert.match(html, /urn:schemas-microsoft-com:office:word/);
+});

@@ -22,11 +22,11 @@ export function createAdminRoutes({ adminService }) {
   });
 
   router.get('/audit-logs', (req, res) => {
-    res.json({ items: adminService.listAuditLogs() });
+    res.json(adminService.pageAuditLogs(req.query));
   });
 
   router.get('/exports/recharge-orders.csv', (req, res) => {
-    sendCsv(res, 'recharge-orders.csv', toCsv(adminService.exportRechargeOrdersCsv(), [
+    sendCsv(res, 'recharge-orders.csv', toCsv(adminService.exportRechargeOrdersCsv(req.query), [
       { key: 'orderNo' },
       { key: 'email' },
       { key: 'packageName' },
@@ -38,7 +38,7 @@ export function createAdminRoutes({ adminService }) {
   });
 
   router.get('/exports/users.csv', (req, res) => {
-    sendCsv(res, 'users.csv', toCsv(adminService.exportUsersCsv(), [
+    sendCsv(res, 'users.csv', toCsv(adminService.exportUsersCsv(req.query), [
       { key: 'id' },
       { key: 'email' },
       { key: 'role' },
@@ -48,7 +48,7 @@ export function createAdminRoutes({ adminService }) {
   });
 
   router.get('/exports/point-ledger.csv', (req, res) => {
-    sendCsv(res, 'point-ledger.csv', toCsv(adminService.exportPointLedgerCsv(), [
+    sendCsv(res, 'point-ledger.csv', toCsv(adminService.exportPointLedgerCsv(req.query), [
       { key: 'id' },
       { key: 'email' },
       { key: 'type' },
@@ -84,6 +84,14 @@ export function createAdminRoutes({ adminService }) {
       adminId: Number(req.user.sub),
       points: Number(req.body.points),
       reason: req.body.reason
+    }));
+  }));
+
+  router.post('/users/:id/reset-password', asyncHandler(async (req, res) => {
+    res.json(await adminService.resetPassword({
+      userId: Number(req.params.id),
+      adminId: Number(req.user.sub),
+      password: req.body.password
     }));
   }));
 
