@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eef3f8">
+  <title>智写无忧 Pro</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/components.css">
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">跳到正文</a>
+  <header class="topbar">
+    <div class="brand-block">
+      <h1>智写无忧 Pro</h1>
+      <p>本地账户积分版 · 人工充值审核</p>
+    </div>
+    <div class="account-bar">
+      <span id="userEmail">本地账户</span>
+      <strong id="pointsBalance">0 积分</strong>
+      <button id="rechargeBtn" class="primary-btn">充值</button>
+      <button id="historyBtn" class="ghost-btn">历史</button>
+      <button id="adminBtn" class="ghost-btn hidden">后台</button>
+    </div>
+  </header>
+
+  <main id="mainContent" class="workspace" tabindex="-1">
+    <section class="editor-box">
+      <div class="editor-header">
+        <h2>待处理原文 <span id="inputCount">0 字</span></h2>
+        <span id="estimateBadge">预计扣 0 积分</span>
+      </div>
+      <label class="sr-only" for="protect">保护词汇</label>
+      <input id="protect" class="protect-input" name="protect" autocomplete="off" placeholder="保护词汇，如 Vue、API、专有名词">
+      <div class="options-grid" aria-label="处理选项">
+        <label for="rewriteMode">模式
+          <select id="rewriteMode" name="rewriteMode">
+            <option value="academic">学术降重</option>
+            <option value="business">商务润色</option>
+            <option value="plain">通俗改写</option>
+          </select>
+        </label>
+        <label for="rewriteTone">语气
+          <select id="rewriteTone" name="rewriteTone">
+            <option value="formal">正式</option>
+            <option value="natural">自然</option>
+            <option value="concise">简洁</option>
+          </select>
+        </label>
+        <label for="rewriteLength">长度
+          <select id="rewriteLength" name="rewriteLength">
+            <option value="keep">保持篇幅</option>
+            <option value="shorter">压缩一点</option>
+            <option value="longer">展开一点</option>
+          </select>
+        </label>
+      </div>
+      <label class="sr-only" for="inputText">待处理原文</label>
+      <textarea id="inputText" name="inputText" autocomplete="off" placeholder="请粘贴论文、文案或段落内容..."></textarea>
+    </section>
+
+    <section class="editor-box">
+      <div class="editor-header">
+        <h2>重构结果 <span id="outputCount">0 字</span></h2>
+        <div class="button-row">
+          <button id="viewResultBtn" class="ghost-btn">结果</button>
+          <button id="viewDiffBtn" class="ghost-btn">对比</button>
+          <button id="viewSourceBtn" class="ghost-btn">原文</button>
+          <button id="copyBtn" class="ghost-btn">复制</button>
+          <button id="exportBtn" class="ghost-btn">导出 Word</button>
+        </div>
+      </div>
+      <label class="sr-only" for="outputText">重构结果</label>
+      <textarea id="outputText" name="outputText" placeholder="等待处理..." readonly></textarea>
+      <div id="diffOutput" class="diff-output hidden" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <section class="controls">
+    <button id="startBtn" class="start-btn">开始智能处理</button>
+    <p id="statusLine" aria-live="polite">本地账户加载中...</p>
+  </section>
+
+  <dialog id="rechargeDialog" class="dialog">
+    <div class="dialog-panel wide">
+      <div class="dialog-title">
+        <h2>充值积分</h2>
+        <button id="closeRechargeBtn" class="text-btn">关闭</button>
+      </div>
+      <div id="packageList" class="package-grid"></div>
+      <div id="paymentPanel" class="payment-panel hidden">
+        <h3>扫码付款后上传截图</h3>
+        <p id="orderInfo"></p>
+        <button id="copyOrderNoBtn" class="ghost-btn">复制订单号</button>
+        <div class="qr-grid">
+          <img src="/assets/payments/wechat.svg" alt="微信收款码" width="180" height="180">
+          <img src="/assets/payments/alipay.svg" alt="支付宝收款码" width="180" height="180">
+        </div>
+        <label for="paymentMethod">付款方式</label>
+        <select id="paymentMethod" name="paymentMethod">
+          <option value="wechat">微信</option>
+          <option value="alipay">支付宝</option>
+        </select>
+        <label for="proofInput">付款截图</label>
+        <input id="proofInput" name="proof" type="file" accept="image/png,image/jpeg,image/webp">
+        <button id="uploadProofBtn" class="primary-btn">上传付款截图</button>
+      </div>
+      <div id="orderList" class="order-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="adminDialog" class="dialog">
+    <div class="dialog-panel wide">
+      <div class="dialog-title">
+        <h2>充值审核后台</h2>
+        <button id="closeAdminBtn" class="text-btn">关闭</button>
+      </div>
+      <div id="adminSummary" class="metric-grid"></div>
+      <h3>待审核订单</h3>
+      <div class="button-row">
+        <button id="exportOrdersBtn" class="ghost-btn">导出订单 CSV</button>
+        <button id="exportUsersBtn" class="ghost-btn">导出用户 CSV</button>
+        <button id="exportLedgerBtn" class="ghost-btn">导出流水 CSV</button>
+      </div>
+      <div class="admin-filters">
+        <input id="adminOrderEmail" name="adminOrderEmail" type="email" autocomplete="off" spellcheck="false" placeholder="按账户筛选">
+        <select id="adminOrderStatus" name="adminOrderStatus" aria-label="订单状态">
+          <option value="">全部状态</option>
+          <option value="pending_payment">待支付</option>
+          <option value="proof_uploaded">已传凭证</option>
+          <option value="expired">已过期</option>
+          <option value="approved">已通过</option>
+          <option value="rejected">已拒绝</option>
+        </select>
+        <button id="adminFilterBtn" class="ghost-btn">筛选</button>
+      </div>
+      <div id="adminOrders" class="order-list"></div>
+      <div class="page-controls">
+        <button id="adminOrdersPrev" class="ghost-btn">上一页</button>
+        <span id="adminOrdersPage">第 1 页 / 共 0 条</span>
+        <button id="adminOrdersNext" class="ghost-btn">下一页</button>
+      </div>
+      <h3>用户账户</h3>
+      <div class="admin-filters two-cols">
+        <input id="adminUserEmail" name="adminUserEmail" type="email" autocomplete="off" spellcheck="false" placeholder="按账户筛选">
+        <button id="adminUserFilterBtn" class="ghost-btn">筛选用户</button>
+      </div>
+      <div id="adminUsers" class="order-list compact"></div>
+      <div class="page-controls">
+        <button id="adminUsersPrev" class="ghost-btn">上一页</button>
+        <span id="adminUsersPage">第 1 页 / 共 0 条</span>
+        <button id="adminUsersNext" class="ghost-btn">下一页</button>
+      </div>
+      <h3>积分流水</h3>
+      <div class="admin-filters">
+        <input id="adminLedgerEmail" name="adminLedgerEmail" type="email" autocomplete="off" spellcheck="false" placeholder="按账户筛选">
+        <select id="adminLedgerType" name="adminLedgerType" aria-label="流水类型">
+          <option value="">全部类型</option>
+          <option value="grant">赠送</option>
+          <option value="recharge">充值</option>
+          <option value="consume">消费</option>
+          <option value="refund">退款</option>
+          <option value="adjust">调账</option>
+        </select>
+        <button id="adminLedgerFilterBtn" class="ghost-btn">筛选流水</button>
+      </div>
+      <div id="adminLedger" class="order-list compact"></div>
+      <div class="page-controls">
+        <button id="adminLedgerPrev" class="ghost-btn">上一页</button>
+        <span id="adminLedgerPage">第 1 页 / 共 0 条</span>
+        <button id="adminLedgerNext" class="ghost-btn">下一页</button>
+      </div>
+      <h3>审计日志</h3>
+      <div id="adminAudit" class="order-list compact"></div>
+    </div>
+  </dialog>
+
+  <dialog id="historyDialog" class="dialog">
+    <div class="dialog-panel wide">
+      <div class="dialog-title">
+        <h2>处理历史</h2>
+        <button id="closeHistoryBtn" class="text-btn">关闭</button>
+      </div>
+      <div class="admin-filters">
+        <input id="historyKeyword" name="historyKeyword" autocomplete="off" placeholder="按关键词筛选">
+        <select id="historyStatus" name="historyStatus" aria-label="历史状态">
+          <option value="">全部状态</option>
+          <option value="succeeded">成功</option>
+          <option value="failed">失败</option>
+          <option value="processing">处理中</option>
+        </select>
+        <button id="historyFilterBtn" class="ghost-btn">筛选</button>
+      </div>
+      <div id="processHistory" class="order-list"></div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/assets/js/main.js"></script>
+</body>
+</html>

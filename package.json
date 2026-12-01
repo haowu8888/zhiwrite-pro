@@ -1,0 +1,27 @@
+{
+  "name": "zhiwrite-pro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --no-warnings server/src/server.js",
+    "start": "node --no-warnings server/src/server.js",
+    "migrate": "node --no-warnings server/src/db/migrate.js",
+    "backup": "node --no-warnings scripts/backup.mjs",
+    "expire-orders": "node --no-warnings scripts/expire-orders.mjs",
+    "db:maintenance": "node --no-warnings scripts/db-maintenance.mjs",
+    "check:frontend": "node --no-warnings scripts/check-frontend.mjs",
+    "test": "node --no-warnings --test --test-timeout=60000 \"server/test/**/*.test.js\"",
+    "test:frontend": "node --no-warnings --test --test-timeout=60000 \"test/*.test.mjs\"",
+    "test:e2e": "node --no-warnings test/e2e-smoke.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.5.0",
+    "express": "^4.21.2",
+    "multer": "^2.0.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.60.0",
+    "supertest": "^7.1.1"
+  }
+}
