@@ -67,15 +67,66 @@
 .form-hint { color: var(--quiet); font-size: 13px; line-height: 1.6; }
 
 /* 充值 */
+.dialog a:is(.primary-btn, .ghost-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+.redeem-panel,
+.online-pay {
+  display: grid;
+  gap: 12px;
+}
+
+.dialog-panel .redeem-panel h3 { margin-top: 0; padding-top: 0; border-top: 0; }
+.redeem-panel a { color: var(--brand); }
+
+.redeem-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.redeem-form input,
+#redeemOutputCodes {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.ai-settings-form.three-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ai-settings-form .span-all { grid-column: 1 / -1; }
+
+.package-rows { display: grid; gap: 8px; }
+.package-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
+  gap: 8px;
+}
+
+/* 宽屏只在第一行显示字段名，窄屏每行都显示。 */
+@media (min-width: 861px) {
+  .package-row + .package-row .package-label { display: none; }
+}
+
 .package-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 1px;
+  background: var(--rule);
   border: 1px solid var(--rule);
   border-radius: 8px;
   overflow: hidden;
 }
 
 .package-card {
+  background: var(--paper);
   display: grid;
   gap: 6px;
   align-content: start;
@@ -83,7 +134,6 @@
   min-width: 0;
 }
 
-.package-card + .package-card { border-left: 1px solid var(--rule); }
 .dialog-panel .package-card h3 { margin: 0; padding: 0; border: 0; color: var(--quiet); font-size: 14px; font-weight: 400; }
 .package-card strong { font-family: var(--font-serif); font-size: 28px; font-variant-numeric: tabular-nums; }
 .package-card p { color: var(--quiet); font-size: 14px; margin-bottom: 8px; }
@@ -99,19 +149,50 @@
 
 .dialog-panel .payment-panel h3 { margin: 0; padding: 0; border: 0; }
 
-.qr-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 180px));
-  gap: 16px;
+.channel-picker,
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
 }
 
-.qr-grid img {
-  width: min(180px, 100%);
-  height: auto;
-  aspect-ratio: 1;
+.channel-picker > span,
+.checkbox-row > span { color: var(--quiet); }
+
+.channel-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.channel-option,
+.checkbox-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.channel-option {
+  padding: 6px 12px;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--paper);
+}
+
+.channel-option:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--paper-tint);
+  font-weight: 500;
+}
+
+a.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 /* 列表 */
@@ -198,8 +279,9 @@
 .dialog .data-table button { min-height: 30px; padding: 0 10px; font-size: 13px; }
 
 @media (max-width: 860px) {
-  .package-grid, .qr-grid, .admin-filters, .metric-grid { grid-template-columns: 1fr; }
-  .package-card + .package-card { border-left: 0; border-top: 1px solid var(--rule); }
+  .package-grid, .qr-grid, .admin-filters, .metric-grid, .redeem-form,
+  .ai-settings-form.three-cols { grid-template-columns: 1fr; }
+  .package-row { grid-template-columns: 1fr 1fr; }
   .dialog-panel { padding: 0 16px 16px; }
   .dialog-title { margin: 0 -16px 4px; padding: 14px 16px; }
   .page-controls { justify-content: space-between; }

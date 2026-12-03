@@ -1,162 +1,123 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
-import express from 'express';
 import request from 'supertest';
-import { createTestApp, loginUser } from './helpers/test-app.js';
-import { createRechargeRoutes } from '../src/features/recharge/recharge.routes.js';
-import { createRechargeService } from '../src/features/recharge/recharge.service.js';
-import { createErrorMiddleware } from '../src/shared/errors.js';
+import { createTestApp, loginUser, TEST_PAYMENT_SETTINGS, TEST_USER_EMAIL } from './helpers/test-app.js';
+import {
+  EPAY_SIGN_TYPE,
+  EPAY_SUCCESS_STATUS,
+  formatYuan,
+  signEpayParams
+} from '../src/features/payment/epay.client.js';
 
-const EXPIRED_AT = '2000-01-01T00:00:00.000Z';
-const WRITE_FAILURE = 'injected proof database failure';
-const PNG_BYTES = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00
-]);
+function signNotify(order, tradeNo = `TR-${order.orderNo}`) {
+  const params = {
+    pid: TEST_PAYMENT_SETTINGS.pid,
+    trade_no: tradeNo,
+    out_trade_no: order.orderNo,
+    type: 'wxpay',
+    name: order.packageName,
+    money: formatYuan(order.amountCents),
+    trade_status: EPAY_SUCCESS_STATUS
+  };
+  return { ...params, sign: signEpayParams(params, TEST_PAYMENT_SETTINGS.key), sign_type: EPAY_SIGN_TYPE };
+}
 
-async function createContext(t) {
+test('concurrent notify and sync credit recharge points exactly once', async (t) => {
+  const context = createTestApp({
+    paymentFetch: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.searchParams.get('act') === 'order') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            code: 1,
+            status: 1,
+            money: '9.90',
+            trade_no: `TR-${parsed.searchParams.get('out_trade_no')}`,
+            type: 'wxpay'
+          })
+        };
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({ code: 1, active: 1 }) };
+    }
+  });
+  t.after(() => context.db.close());
+  await loginUser(context);
+
+  const { order } = (await request(context.app)
+    .post('/api/recharge/orders')
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
+    .expect(201)).body;
+
+  const notify = signNotify(order);
+  const [n1, n2, s1] = await Promise.all([
+    request(context.rawApp).get('/api/payments/epay/notify').query(notify),
+    request(context.rawApp).get('/api/payments/epay/notify').query(notify),
+    request(context.app).post(`/api/recharge/orders/${order.id}/sync`)
+  ]);
+
+  assert.equal(n1.status, 200);
+  assert.equal(n2.status, 200);
+  assert.equal(s1.status, 200);
+  assert.equal(s1.body.synced, true);
+
+  const user = context.db.prepare('SELECT points_balance FROM users WHERE email = ?').get(TEST_USER_EMAIL);
+  const ledgerRows = context.db.prepare("SELECT * FROM point_ledger WHERE type = 'recharge'").all();
+  assert.equal(user.points_balance, 12);
+  assert.equal(ledgerRows.length, 1);
+});
+
+test('ledger write failure rolls back order paid status atomically', async (t) => {
   const context = createTestApp();
   t.after(() => context.db.close());
   await loginUser(context);
-  return context;
-}
 
-async function createOrder({ app }) {
-  const response = await request(app)
-    .post('/api/recharge/orders').send({ packageId: 'starter' }).expect(201);
-  return response.body.order;
-}
+  const { order } = (await request(context.app)
+    .post('/api/recharge/orders')
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
+    .expect(201)).body;
 
-function uploadProof(app, orderId) {
-  return request(app).post(`/api/recharge/orders/${orderId}/proof`)
-    .field('paymentMethod', 'wechat').attach('proof', PNG_BYTES, 'proof.png');
-}
-
-function storedProofs({ root }) {
-  return readdirSync(join(root, 'uploads', 'recharge-proofs'));
-}
-
-function rawOrder({ db }, orderId) {
-  return db.prepare('SELECT * FROM recharge_orders WHERE id = ?').get(orderId);
-}
-
-test('expired and missing orders reject proof without saving a file', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
-  context.db.prepare('UPDATE recharge_orders SET expires_at = ? WHERE id = ?')
-    .run(EXPIRED_AT, order.id);
-
-  await uploadProof(context.app, order.id).expect(400);
-  await uploadProof(context.app, 'missing').expect(400);
-
-  assert.deepEqual(storedProofs(context), []);
-  assert.equal(rawOrder(context, order.id).proof_file_path, null);
-});
-
-test('duplicate proof upload preserves the first file and rejects the second', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
-  await uploadProof(context.app, order.id).expect(200);
-  const original = rawOrder(context, order.id);
-  const originalFiles = storedProofs(context);
-
-  await uploadProof(context.app, order.id).expect(400);
-
-  assert.deepEqual(storedProofs(context), originalFiles);
-  assert.deepEqual(rawOrder(context, order.id), original);
-});
-
-test('concurrent proof uploads commit one file and clean up the losing upload', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
-  const responses = await Promise.all([
-    uploadProof(context.app, order.id), uploadProof(context.app, order.id)
-  ]);
-
-  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 400]);
-  const persisted = rawOrder(context, order.id);
-  assert.equal(persisted.status, 'proof_uploaded');
-  const files = storedProofs(context);
-  assert.equal(files.length, 1);
-  assert.equal(persisted.proof_file_path, join(context.root, 'uploads', 'recharge-proofs', files[0]));
-});
-
-test('proof database failure removes the file and leaves the order pending', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
   context.db.exec(`
-    CREATE TRIGGER reject_proof_write
-    BEFORE UPDATE OF proof_file_path ON recharge_orders
-    BEGIN SELECT RAISE(ABORT, '${WRITE_FAILURE}'); END;
+    CREATE TRIGGER fail_recharge_ledger
+    BEFORE INSERT ON point_ledger
+    WHEN NEW.type = 'recharge'
+    BEGIN SELECT RAISE(ABORT, 'injected ledger failure'); END;
   `);
 
-  await uploadProof(context.app, order.id).expect(500);
+  await request(context.rawApp)
+    .get('/api/payments/epay/notify')
+    .query(signNotify(order))
+    .expect(400, 'fail');
 
-  assert.deepEqual(storedProofs(context), []);
-  assert.equal(rawOrder(context, order.id).proof_file_path, null);
-  assert.equal(rawOrder(context, order.id).status, 'pending_payment');
+  const stored = context.db.prepare('SELECT status, paid_at, external_trade_no FROM recharge_orders WHERE id = ?').get(order.id);
+  const user = context.db.prepare('SELECT points_balance FROM users WHERE email = ?').get(TEST_USER_EMAIL);
+  assert.equal(stored.status, 'pending_payment');
+  assert.equal(stored.paid_at, null);
+  assert.equal(stored.external_trade_no, null);
+  assert.equal(user.points_balance, 2);
 });
 
-test('ignored proof update rejects success and removes the uncommitted file', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
-  context.db.exec(`
-    CREATE TRIGGER skip_proof_write
-    BEFORE UPDATE OF proof_file_path ON recharge_orders
-    BEGIN SELECT RAISE(IGNORE); END;
-  `);
+test('valid notify can settle an order that just crossed expiry without losing user payment', async (t) => {
+  const context = createTestApp();
+  t.after(() => context.db.close());
+  await loginUser(context);
 
-  await uploadProof(context.app, order.id).expect(400);
+  const { order } = (await request(context.app)
+    .post('/api/recharge/orders')
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
+    .expect(201)).body;
 
-  assert.deepEqual(storedProofs(context), []);
-  assert.equal(rawOrder(context, order.id).proof_file_path, null);
-});
+  context.db.prepare("UPDATE recharge_orders SET status = 'expired', expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+    .run(order.id);
 
-test('order expiry after preflight is rechecked by the conditional proof update', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
-  const service = createRechargeService({ db: context.db });
-  const userId = context.db.prepare('SELECT id FROM users').get().id;
-  service.assertProofUploadAllowed({ userId, orderId: order.id });
-  context.db.prepare('UPDATE recharge_orders SET expires_at = ? WHERE id = ?')
-    .run(EXPIRED_AT, order.id);
+  await request(context.rawApp)
+    .get('/api/payments/epay/notify')
+    .query(signNotify(order))
+    .expect(200, 'success');
 
-  assert.throws(() => service.attachProof({
-    userId, orderId: order.id, filePath: 'uncommitted.png', paymentMethod: 'wechat'
-  }), /已过期/);
-  assert.equal(rawOrder(context, order.id).proof_file_path, null);
-});
-
-test('proof cleanup failure is logged with the database failure', async (t) => {
-  const context = await createContext(t);
-  const order = await createOrder(context);
-  const errors = [];
-  const logger = { error: (entry) => errors.push(entry) };
-  const service = createRechargeService({ db: context.db });
-  const userId = context.db.prepare('SELECT id FROM users').get().id;
-  const app = express();
-  app.use((req, res, next) => {
-    req.user = { sub: userId };
-    req.requestId = 'proof-cleanup-failure';
-    next();
-  });
-  app.use('/api/recharge', createRechargeRoutes({
-    config: { uploadDir: join(context.root, 'uploads') },
-    rechargeService: {
-      ...service,
-      attachProof({ filePath }) {
-        unlinkSync(filePath);
-        throw new Error(WRITE_FAILURE);
-      }
-    }
-  }));
-  app.use(createErrorMiddleware({ logger }));
-
-  await uploadProof(app, order.id).expect(500);
-
-  assert.equal(errors.length, 1);
-  assert.equal(errors[0].error.name, 'AggregateError');
-  assert.equal(errors[0].error.errors[0].message, WRITE_FAILURE);
-  assert.equal(errors[0].error.errors[1].code, 'ENOENT');
+  const stored = context.db.prepare('SELECT status FROM recharge_orders WHERE id = ?').get(order.id);
+  const user = context.db.prepare('SELECT points_balance FROM users WHERE email = ?').get(TEST_USER_EMAIL);
+  assert.equal(stored.status, 'paid');
+  assert.equal(user.points_balance, 12);
 });

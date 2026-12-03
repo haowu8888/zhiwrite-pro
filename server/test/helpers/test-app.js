@@ -31,12 +31,48 @@ export const TEST_AI_SETTINGS = Object.freeze({
   timeoutMs: 300000
 });
 
+export const TEST_PAYMENT_SETTINGS = Object.freeze({
+  gatewayUrl: 'https://pay.example.test',
+  pid: '1001',
+  key: 'test-epay-secret-key',
+  publicUrl: '',
+  channels: ['wechat', 'alipay']
+});
+
 // 直接写库，绕过后台表单的取值范围校验（个别测试需要毫秒级超时）。
 export function seedAiSettings(db, overrides = {}) {
   db.prepare(`
     INSERT INTO app_settings (key, value_json) VALUES ('ai', ?)
     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json
   `).run(JSON.stringify({ ...TEST_AI_SETTINGS, ...overrides }));
+}
+
+export function seedPaymentSettings(db, overrides = {}) {
+  db.prepare(`
+    INSERT INTO app_settings (key, value_json) VALUES ('payment', ?)
+    ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json
+  `).run(JSON.stringify({ ...TEST_PAYMENT_SETTINGS, ...overrides }));
+}
+
+// 默认文献检索返回空结果，测试不访问真实 OpenAlex。
+async function emptyScholarFetch() {
+  return { ok: true, status: 200, text: async () => JSON.stringify({ results: [] }) };
+}
+
+async function defaultPaymentFetch(url) {
+  const parsed = new URL(url);
+  if (parsed.searchParams.get('act') === 'query') {
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ code: 1, pid: TEST_PAYMENT_SETTINGS.pid, active: 1, money: '12.34' })
+    };
+  }
+  return {
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({ code: 1, status: 0, msg: '未支付' })
+  };
 }
 
 export function createUserSession(db, { email, passwordHash = TEST_PASSWORD_HASH }) {
@@ -60,10 +96,13 @@ export function createTestApp(overrides = {}) {
     text: async () => JSON.stringify({ choices: [{ message: { content: 'ok' } }] })
   }));
   if (overrides.ai !== false) seedAiSettings(db, overrides.ai);
+  if (overrides.payment !== false) seedPaymentSettings(db, overrides.payment);
   const rawApp = createApp({
     db,
     config,
     aiFetch,
+    scholarFetch: overrides.scholarFetch || emptyScholarFetch,
+    paymentFetch: overrides.paymentFetch || defaultPaymentFetch,
     logger: overrides.logger || { info() {}, error() {} },
     now: overrides.now
   });

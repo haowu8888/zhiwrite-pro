@@ -32,6 +32,8 @@ export function createAdminRoutes({ adminService }) {
       { key: 'packageName' },
       { key: 'amountCents' },
       { key: 'points' },
+      { key: 'paymentMethod' },
+      { key: 'externalTradeNo' },
       { key: 'status' },
       { key: 'createdAt' }
     ]));
@@ -58,25 +60,6 @@ export function createAdminRoutes({ adminService }) {
       { key: 'createdAt' }
     ]));
   });
-
-  router.get('/recharge-orders/:id/proof', asyncHandler(async (req, res) => {
-    res.sendFile(adminService.getProofPath(Number(req.params.id)));
-  }));
-
-  router.post('/recharge-orders/:id/approve', asyncHandler(async (req, res) => {
-    res.json(adminService.approveOrder({
-      orderId: Number(req.params.id),
-      adminId: Number(req.user.sub)
-    }));
-  }));
-
-  router.post('/recharge-orders/:id/reject', asyncHandler(async (req, res) => {
-    res.json(adminService.rejectOrder({
-      orderId: Number(req.params.id),
-      adminId: Number(req.user.sub),
-      reason: req.body.reason
-    }));
-  }));
 
   router.post('/users/:id/adjust-points', asyncHandler(async (req, res) => {
     res.json(adminService.adjustPoints({

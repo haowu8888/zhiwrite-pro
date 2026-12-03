@@ -188,3 +188,19 @@ test('disk-full auto-rollback preserves the original error, orders and retryabil
   migrate(db);
   assert.equal(db.prepare('SELECT length(package_name) AS length FROM recharge_orders').get().length, LARGE_PACKAGE_BYTES);
 });
+
+test('migration removes the retired detection feature only when it holds no records', (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  migrate(db);
+  db.exec('CREATE TABLE detections (id INTEGER PRIMARY KEY, user_id INTEGER)');
+  db.prepare("INSERT INTO app_settings (key, value_json) VALUES ('zhuque', '{\"apiKey\":\"zq\"}')").run();
+  migrate(db);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM sqlite_master WHERE name = 'detections'").get().total, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM app_settings WHERE key = 'zhuque'").get().total, 0);
+
+  db.exec('CREATE TABLE detections (id INTEGER PRIMARY KEY, user_id INTEGER)');
+  db.prepare('INSERT INTO detections (user_id) VALUES (1)').run();
+  assert.throws(() => migrate(db), /detections 表还有 1 条检测记录/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS total FROM detections').get().total, 1);
+});

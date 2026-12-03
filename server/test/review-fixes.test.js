@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createTestApp, TEST_USER_EMAIL } from './helpers/test-app.js';
 import { toCsv } from '../src/shared/csv.js';
-import { buildSystemPrompt } from '../src/features/process/ai.client.js';
+import { buildSystemPrompt } from '../src/features/process/rewrite.prompts.js';
 import { findMissingProtectTerms, parseProtectTerms } from '../src/features/process/protect-terms.js';
 
 function aiReturning(content, captured = []) {

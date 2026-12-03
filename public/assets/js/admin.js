@@ -1,6 +1,10 @@
 import { apiDownload, apiRequest } from './api.js';
 import { runAdminAction } from './admin-actions.js';
 import { createAiSettingsController } from './ai-settings.js';
+import { createPaymentSettingsController } from './payment-settings.js';
+import { createRedeemAdminController } from './redeem-admin.js';
+import { createPackagesAdminController } from './packages-admin.js';
+import { createScholarSettingsController } from './scholar-settings.js';
 import { showError } from './ui.js';
 import {
   renderAudit,
@@ -19,8 +23,12 @@ export function createAdminController({ refreshBalance, onAiSettingsChange }) {
     pages: { orders: 0, users: 0, ledger: 0, audit: 0 },
     rows: { orders: new Map(), users: new Map() },
     aiSettings: createAiSettingsController({ onChange: onAiSettingsChange }),
+    scholarSettings: createScholarSettingsController(),
+    paymentSettings: createPaymentSettingsController({ onChange: onAiSettingsChange }),
+    redeemAdmin: createRedeemAdminController(),
     refreshBalance
   };
+  state.packagesAdmin = createPackagesAdminController({ onChange: state.redeemAdmin.setPackages });
   bindAdminEvents(state);
 }
 
@@ -64,7 +72,14 @@ function bindAdminEvents(state) {
 
 async function openAdmin(state) {
   state.elements.dialog.showModal();
-  await Promise.all([state.aiSettings.load(), refreshAdmin(state)]);
+  await Promise.all([
+    state.aiSettings.load(),
+    state.scholarSettings.load(),
+    state.paymentSettings.load(),
+    state.redeemAdmin.load(),
+    state.packagesAdmin.load(),
+    refreshAdmin(state)
+  ]);
 }
 
 async function refreshAdmin(state) {
@@ -88,7 +103,7 @@ async function loadOrders(state) {
   const data = await apiRequest(`/api/admin/recharge-orders?${query.toString()}`);
   state.rows.orders = new Map(data.orders.map((order) => [String(order.id), order]));
   state.elements.list.innerHTML = renderTable({
-    headers: ['订单号', '账户', '金额', '状态', '凭证', '操作'],
+    headers: ['订单号', '账户', '金额', '方式', '状态', '交易号'],
     rows: data.orders.map(renderOrder)
   }, '暂无充值订单');
   updatePageControls(state.elements, 'orders', data.meta);

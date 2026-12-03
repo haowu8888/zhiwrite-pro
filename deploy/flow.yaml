@@ -1,0 +1,125 @@
+# 智写无忧 Pro：旧服务器（腾讯云，主机组 outline-server）上拉代码 → 后端测试 → 构建镜像 → 备份数据 → 发布 → 健康检查
+# 运行数据都在 target 目录下，重建容器不丢：data/（数据库 + 上传）、backups/（每次发布前的备份）、payments/（旧收款码）
+#
+# 换服务器只改 deploy.hosts 和 deploy.target，其余来自部署环境（环境与主机 → 环境）的变量：
+#   ZHIWRITE_PUBLIC_URL   用户访问地址，如 https://write.example.com（必填；易支付回调地址由它拼出）
+#   ZHIWRITE_PORT         宿主机端口，只绑 127.0.0.1，由反向代理转发（必填）
+#   ZHIWRITE_TRUST_PROXY  反向代理层数，默认 1
+name: zhiwrite
+source:
+  url: https://github.com/haowu8888/zhiwrite-pro.git
+  branch: master
+concurrency:
+  group: zhiwrite-prod           # 同一时间只有一次发布
+retention:
+  runs: 30
+stages:
+  - name: 发布
+    jobs:
+      - name: deploy
+        timeout: 40m
+        deploy:
+          hosts: outline-server
+          target: /opt/zhiwrite
+        env:
+          REPO: https://github.com/haowu8888/zhiwrite-pro.git
+          BRANCH: master
+          NODE_IMAGE: node:24-alpine
+          NPM_REGISTRY: https://registry.npmmirror.com
+        steps:
+          - name: 检查配置
+            run: |
+              [ -n "${ZHIWRITE_PUBLIC_URL:-}" ] || { echo "请在部署环境里设置变量 ZHIWRITE_PUBLIC_URL"; exit 1; }
+              [ -n "${ZHIWRITE_PORT:-}" ] || { echo "请在部署环境里设置变量 ZHIWRITE_PORT"; exit 1; }
+              if docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^zhiwrite ' | grep -q ":$ZHIWRITE_PORT->"; then
+                echo "端口 $ZHIWRITE_PORT 已被其他容器占用，请修改部署环境的 ZHIWRITE_PORT"; exit 1
+              fi
+          - name: 拉取代码
+            run: |
+              # 服务器直连 GitHub 常断：先确定目标提交，再经加速地址下载，核对提交号一致才构建，防止代理篡改代码
+              WANT=""
+              [ "${FLOW_GIT_BRANCH:-}" = "$BRANCH" ] && WANT="${FLOW_GIT_COMMIT:-}"
+              for i in 1 2 3 4 5 6; do
+                [ -n "$WANT" ] && break
+                WANT="$(timeout 20 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 ls-remote "$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                [ -n "$WANT" ] || { echo "直连 GitHub 查询提交号失败（$i/6）"; sleep 3; }
+              done
+              for i in 1 2 3; do
+                [ -n "$WANT" ] && break
+                A="$(timeout 30 git ls-remote "https://ghfast.top/$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                B="$(timeout 30 git ls-remote "https://gh-proxy.com/$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                if [ -n "$A" ] && [ "$A" = "$B" ]; then WANT="$A"; echo "直连不通，两个加速地址查到的提交一致"; else echo "加速地址查询失败或不一致（$i/3）：${A:-无} / ${B:-无}"; sleep 5; fi
+              done
+              [ -n "$WANT" ] || { echo "无法获取 $BRANCH 的提交号（直连 GitHub 和加速地址都失败）"; exit 1; }
+              echo "目标提交 $WANT"
+              rm -rf src && git init -q src
+              for url in "https://ghfast.top/$REPO" "https://gh-proxy.com/$REPO" "$REPO"; do
+                if timeout 300 git -C src -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --depth 1 "$url" "$WANT" 2>/dev/null \
+                  || timeout 300 git -C src -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --depth 1 "$url" "$BRANCH"; then
+                  [ "$(git -C src rev-parse FETCH_HEAD)" = "$WANT" ] && { echo "已从 ${url%%/https*} 拉取"; break; }
+                  echo "$url 返回的提交与 GitHub 不一致，跳过"
+                fi
+                [ "$url" = "$REPO" ] && { echo "拉取代码失败"; exit 1; }
+              done
+              git -C src reset -q --hard "$WANT"
+              git -C src log -1 --format='%h %s (%an, %ad)' --date=iso
+          - name: 后端测试
+            run: |
+              # 在临时容器里装全部依赖跑 npm test（每个用例 60 秒硬超时）；源码只读挂载，不污染构建上下文
+              docker run --rm -v "$PWD/src:/src:ro" -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 "$NODE_IMAGE" sh -c \
+                "cp -r /src /app && cd /app && npm ci --no-audit --no-fund --registry=$NPM_REGISTRY && npm test"
+          - name: 构建镜像
+            run: |
+              IMAGE="zhiwrite:$FLOW_RUN_NUMBER"
+              docker build --build-arg "NPM_REGISTRY=$NPM_REGISTRY" -t "$IMAGE" -t zhiwrite:latest src
+              echo "$IMAGE" > image.txt
+          - name: 发布前备份
+            run: |
+              mkdir -p data backups payments
+              if docker ps --format '{{.Names}}' | grep -qx zhiwrite; then
+                docker exec zhiwrite npm run backup
+              else
+                echo "首次发布，没有运行中的旧版本，跳过备份"
+              fi
+          - name: 发布
+            run: |
+              IMAGE="$(cat image.txt)"
+              cat > compose.yaml <<'EOF'
+              services:
+                zhiwrite:
+                  image: ${IMAGE}
+                  container_name: zhiwrite
+                  restart: unless-stopped
+                  env_file: app.env
+                  ports:
+                    - "127.0.0.1:${ZHIWRITE_PORT}:3000"
+                  volumes:
+                    - ./data:/app/data
+                    - ./backups:/app/backups
+                    - ./payments:/app/public/assets/payments
+              EOF
+              umask 077
+              printf 'IMAGE=%s\nZHIWRITE_PORT=%s\n' "$IMAGE" "$ZHIWRITE_PORT" > .env
+              cat > app.env <<EOF
+              PORT=3000
+              HOST=0.0.0.0
+              APP_ORIGIN=$ZHIWRITE_PUBLIC_URL
+              DATABASE_PATH=./data/app.sqlite
+              UPLOAD_DIR=./data/uploads
+              BACKUP_DIR=./backups
+              BACKUP_RETENTION_DAYS=30
+              TRUST_PROXY=${ZHIWRITE_TRUST_PROXY:-1}
+              EOF
+              echo "发布 $IMAGE → $ZHIWRITE_PUBLIC_URL（127.0.0.1:$ZHIWRITE_PORT）"
+              docker compose -p zhiwrite up -d --remove-orphans
+          - name: 健康检查
+            run: |
+              for i in $(seq 1 40); do
+                if curl -fsS "http://127.0.0.1:$ZHIWRITE_PORT/health"; then echo; echo "健康检查通过"; exit 0; fi
+                sleep 3
+              done
+              docker logs --tail 80 zhiwrite; exit 1
+          - name: 清理旧镜像
+            run: |
+              # 保留最近 3 个版本，方便回滚
+              docker images zhiwrite --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +4 | xargs -r -I{} docker rmi "zhiwrite:{}" || true

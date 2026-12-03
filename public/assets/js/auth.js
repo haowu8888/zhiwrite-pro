@@ -1,19 +1,21 @@
 import { apiRequest, onUnauthorized } from './api.js';
 import { showError as showErrorToast, toast } from './ui.js';
 
-export function createAuthController({ state, refreshAccount, setStatus }) {
+export function createAuthController({ state, refreshAccount, setStatus, onAccountChange }) {
   const nodes = getAuthNodes();
 
-  function applyUser(user, aiConfigured = true) {
+  function applyUser(user, capabilities = { aiConfigured: true }) {
     state.user = user;
+    state.aiConfigured = capabilities.aiConfigured;
     refreshAccount();
-    setStatus(accountStatus(user, aiConfigured));
+    setStatus(accountStatus(user, capabilities.aiConfigured));
+    onAccountChange?.();
   }
 
   async function loadMe() {
     try {
       const data = await apiRequest('/api/me');
-      applyUser(data.user, data.aiConfigured);
+      applyUser(data.user, data);
       return data;
     } catch (err) {
       if (err.code !== 'UNAUTHORIZED') throw err;

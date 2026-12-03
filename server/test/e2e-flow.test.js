@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { createTestApp, loginUser } from './helpers/test-app.js';
+import { createTestApp, loginUser, TEST_PAYMENT_SETTINGS } from './helpers/test-app.js';
+import { EPAY_SIGN_TYPE, EPAY_SUCCESS_STATUS, formatYuan, signEpayParams } from '../src/features/payment/epay.client.js';
 
-const PNG_BYTES = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00
-]);
-
-test('complete local recharge approval process history flow works', async () => {
+test('complete automatic epay recharge and process history flow works', async () => {
   const context = createTestApp({
     aiFetch: async () => ({
       ok: true,
@@ -17,20 +14,29 @@ test('complete local recharge approval process history flow works', async () => 
   });
   await loginUser(context);
 
-  const order = await request(context.app)
+  const created = await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
     .expect(201);
 
-  await request(context.app)
-    .post(`/api/recharge/orders/${order.body.order.id}/proof`)
-    .field('paymentMethod', 'wechat')
-    .attach('proof', PNG_BYTES, 'proof.png')
-    .expect(200);
-
-  await request(context.app)
-    .post(`/api/admin/recharge-orders/${order.body.order.id}/approve`)
-    .expect(200);
+  const { order } = created.body;
+  const notifyParams = {
+    pid: TEST_PAYMENT_SETTINGS.pid,
+    trade_no: `E2E-${order.orderNo}`,
+    out_trade_no: order.orderNo,
+    type: 'wxpay',
+    name: order.packageName,
+    money: formatYuan(order.amountCents),
+    trade_status: EPAY_SUCCESS_STATUS
+  };
+  await request(context.rawApp)
+    .get('/api/payments/epay/notify')
+    .query({
+      ...notifyParams,
+      sign: signEpayParams(notifyParams, TEST_PAYMENT_SETTINGS.key),
+      sign_type: EPAY_SIGN_TYPE
+    })
+    .expect(200, 'success');
 
   const processed = await request(context.app)
     .post('/api/process')

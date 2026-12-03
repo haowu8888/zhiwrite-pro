@@ -1,13 +1,14 @@
 import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { runTransaction } from '../../db/transaction.js';
-import { buildRewriteMessages } from './ai.client.js';
+import { buildRewriteMessages, REWRITE_TEMPERATURE } from './rewrite.prompts.js';
+import { createLiveOutputs } from './live-output.js';
 import { findMissingProtectTerms } from './protect-terms.js';
+import { pointsForChars } from '../points/pricing.js';
 import { consoleLogger, logError, redactLogText } from '../../shared/logger.js';
 
 const REWRITE_MODES = new Set(['academic', 'business', 'plain']);
 const REWRITE_TONES = new Set(['formal', 'natural', 'concise']);
 const LENGTH_MODES = new Set(['keep', 'shorter', 'longer']);
-const CHARS_PER_POINT = 1000;
 const PREVIEW_CHARS = 160;
 const HISTORY_LIMIT = 50;
 
@@ -18,12 +19,13 @@ export function estimatePoints(text) {
   }
   return {
     chars,
-    pointsRequired: Math.ceil(chars / CHARS_PER_POINT)
+    pointsRequired: pointsForChars(chars)
   };
 }
 
 export function createProcessService({ db, aiSettings, callChat, pointsService, logger = consoleLogger }) {
   const pendingJobs = new Set();
+  const live = createLiveOutputs();
   const sensitiveValues = () => aiSettings.sensitiveValues();
 
   return {
@@ -85,6 +87,12 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
       return this.createJob({ userId, text: job.inputText, ...options });
     },
 
+    /** 订阅生成中的输出；任务已结束时 live 为 null，调用方直接用 job 的最终状态。 */
+    subscribe({ userId, jobId }, listener) {
+      const job = this.getJob({ userId, jobId });
+      return { job, live: job.status === 'processing' ? live.subscribe(jobId, listener) : null };
+    },
+
     listHistory(userId, filters = {}) {
       return listJobs(db, userId, filters);
     },
@@ -106,8 +114,10 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
   }
 
   async function executeJob(input) {
+    const jobId = Number(input.jobId);
+    live.start(jobId);
     try {
-      return await completeJob(input);
+      return await completeJob({ ...input, jobId });
     } catch (err) {
       try {
         failJob({ db, jobId: input.jobId,
@@ -116,11 +126,16 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
         throw new AggregateError([err, writeError], '处理失败且无法保存任务失败状态');
       }
       throw err;
+    } finally {
+      live.finish(jobId);
     }
   }
 
   async function completeJob({ jobId, text, options, estimate, settings }) {
-    const output = await callChat(settings, buildRewriteMessages({ text, options }));
+    const output = await callChat(settings, buildRewriteMessages({ text, options }), {
+      temperature: REWRITE_TEMPERATURE,
+      onDelta: (delta) => live.append(jobId, delta)
+    });
     runTransaction(db, () => {
       pointsService.consumePoints({
         userId: selectJobOwner(db, jobId),

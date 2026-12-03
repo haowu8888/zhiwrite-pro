@@ -71,25 +71,21 @@ test('deduction with a suggested reason updates the ledger and shows a toast',
     assert.deepEqual({ ...row }, { points: -1, note: '误充值扣回' });
   });
 
-test('rejecting an order requires a reason and server errors stay inside the dialog',
+test('admin can save and test epay payment settings from the admin panel',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
-    const { page, app, db } = await openAdmin(t);
-    const order = (await request(app).post('/api/recharge/orders').send({ packageId: 'starter' })).body.order;
-    await page.locator('#adminFilterBtn').click();
-    await page.locator(`#adminOrders [data-action="reject"][data-id="${order.id}"]`).click();
-    await expect(page.locator('#actionDetails')).toContainText(order.orderNo);
-    await page.locator('#actionSubmit').click();
-    await expect(page.locator('#actionError')).toHaveText('请填写拒绝原因');
-    await page.getByRole('button', { name: '未收到付款' }).click();
-    db.prepare("UPDATE recharge_orders SET status = 'approved' WHERE id = ?").run(order.id);
-    await page.locator('#actionSubmit').click();
-    await expect(page.locator('#actionError')).toContainText('充值订单不存在或已审核');
-    await expect(page.locator('#actionDialog')).toBeVisible();
-    db.prepare("UPDATE recharge_orders SET status = 'pending_payment' WHERE id = ?").run(order.id);
-    await page.locator('#actionSubmit').click();
-    await expect(page.locator('#actionDialog')).toBeHidden();
-    const stored = db.prepare('SELECT status, reject_reason FROM recharge_orders WHERE id = ?').get(order.id);
-    assert.deepEqual({ ...stored }, { status: 'rejected', reject_reason: '未收到付款' });
+    const { page, db } = await openAdmin(t);
+    await page.locator('#paymentGatewayUrl').fill('https://pay.browser.test');
+    await page.locator('#paymentPid').fill('3030');
+    await page.locator('#paymentKey').fill('browser-epay-secret-7777');
+    await page.locator('#paymentTestBtn').click();
+    await expect(page.locator('#paymentSettingsResult')).toContainText('连接成功');
+    await page.locator('#paymentSaveBtn').click();
+    await expect(page.locator('#toastRegion .toast-success')).toContainText('在线支付配置已保存');
+    await expect(page.locator('#paymentKey')).toHaveValue('');
+    const saved = JSON.parse(db.prepare("SELECT value_json FROM app_settings WHERE key = 'payment'").get().value_json);
+    assert.equal(saved.gatewayUrl, 'https://pay.browser.test');
+    assert.equal(saved.pid, '3030');
+    assert.equal(saved.key, 'browser-epay-secret-7777');
   });
 
 test('password reset can generate a visible random password',

@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { openDatabase } from './connection.js';
 import { runTransaction } from './transaction.js';
 import { migrateRechargeOrders, RECHARGE_ORDERS_SCHEMA } from './recharge-migration.js';
+import { PAPER_SCHEMA_SQL } from './paper-schema.js';
+import { REDEEM_SCHEMA_SQL } from './redeem-schema.js';
 
 dotenv.config();
 
@@ -90,7 +92,10 @@ const BASE_SCHEMA_SQL = `
 export function migrate(db) {
   return runTransaction(db, () => {
     db.exec(BASE_SCHEMA_SQL);
+    db.exec(PAPER_SCHEMA_SQL);
+    db.exec(REDEEM_SCHEMA_SQL);
     addColumnIfMissing(db, 'users', 'password_hash', 'TEXT');
+    addColumnIfMissing(db, 'papers', 'references_error', 'TEXT');
     addColumnIfMissing(db, 'email_codes', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
     addColumnIfMissing(db, 'recharge_orders', 'expires_at', 'TEXT');
     addColumnIfMissing(db, 'process_jobs', 'input_text', 'TEXT');
@@ -99,13 +104,32 @@ export function migrate(db) {
     addColumnIfMissing(db, 'process_jobs', 'input_preview', 'TEXT');
     addColumnIfMissing(db, 'process_jobs', 'output_preview', 'TEXT');
     migrateRechargeOrders(db);
+    addColumnIfMissing(db, 'recharge_orders', 'external_trade_no', 'TEXT');
+    addColumnIfMissing(db, 'recharge_orders', 'paid_at', 'TEXT');
     migrateSingleAdmin(db);
+    removeDetectionFeature(db);
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS one_processing_job_per_user
       ON process_jobs(user_id)
       WHERE status = 'processing';
+      CREATE UNIQUE INDEX IF NOT EXISTS recharge_orders_external_trade_no
+      ON recharge_orders(external_trade_no)
+      WHERE external_trade_no IS NOT NULL;
     `);
   });
+}
+
+// AI 检测（朱雀）功能已下线：表为空时删除；有数据则停止迁移，避免误删记录。
+function removeDetectionFeature(db) {
+  const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'detections'").get();
+  if (table) {
+    const { total } = db.prepare('SELECT COUNT(*) AS total FROM detections').get();
+    if (total > 0) {
+      throw new Error(`detections 表还有 ${total} 条检测记录，AI 检测已下线，请先导出或确认后手动删除该表再迁移`);
+    }
+    db.exec('DROP TABLE detections');
+  }
+  db.prepare("DELETE FROM app_settings WHERE key = 'zhuque'").run();
 }
 
 // 全站只有一个管理员：第一个注册的账号。旧版无密码的本地管理员无法登录，降为普通用户让出名额。

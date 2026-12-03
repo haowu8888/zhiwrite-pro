@@ -47,7 +47,7 @@ async function start(context) {
       method: 'POST',
       body: JSON.stringify(payload)
     });
-    renderCompletedJob(context, await waitForJob(data.job.id, setStatus));
+    await followJob(context, data.job.id);
     await points.refreshBalance();
   });
 }
@@ -84,7 +84,7 @@ async function retryHistory(context, jobId) {
   const data = await apiRequest(`/api/process/history/${jobId}/retry`, { method: 'POST' });
   restoreRetryInput(context, data.job);
   setStatus('历史任务已重新提交。');
-  renderCompletedJob(context, await waitForJob(data.job.id, setStatus));
+  await followJob(context, data.job.id);
   await points.refreshBalance();
   // 用户可能在等待期间关掉了历史弹窗，只刷新列表，不强行重新弹出。
   if (context.nodes.historyDialog.open) await renderHistory(context);
@@ -111,6 +111,51 @@ function restoreRetryInput({ nodes, viewState, points }, job) {
   points.invalidateEstimate();
   nodes.input.value = job.inputText;
   nodes.inputCount.textContent = `${job.inputText.length} 字`;
+}
+
+/** 边生成边显示；失败时恢复上一次完成的结果。 */
+async function followJob(context, jobId) {
+  try {
+    renderCompletedJob(context, await streamJob(context, jobId));
+  } catch (err) {
+    const { nodes, viewState } = context;
+    showOutputView(nodes, viewState, 'result');
+    nodes.outputCount.textContent = `${viewState.lastResult.length} 字`;
+    throw err;
+  }
+}
+
+function streamJob(context, jobId) {
+  const { nodes, viewState, setStatus } = context;
+  return new Promise((resolve, reject) => {
+    const source = new EventSource(`/api/process/jobs/${jobId}/stream`);
+    let text = '';
+    const render = () => {
+      nodes.output.value = text;
+      nodes.outputCount.textContent = `${text.length} 字`;
+      nodes.output.scrollTop = nodes.output.scrollHeight;
+      setStatus(text ? `正在生成，已输出 ${text.length} 字…` : '已提交，等待 AI 开始输出…');
+    };
+    showOutputView(nodes, viewState, 'result');
+    render();
+    source.addEventListener('snapshot', (event) => {
+      text = JSON.parse(event.data).text;
+      render();
+    });
+    source.addEventListener('delta', (event) => {
+      text += JSON.parse(event.data).text;
+      render();
+    });
+    source.addEventListener('done', (event) => {
+      source.close();
+      resolve(JSON.parse(event.data).job);
+    });
+    // 流式连接意外中断（网络或代理不支持）时改为轮询，最终结果以服务端任务状态为准。
+    source.onerror = () => {
+      source.close();
+      waitForJob(jobId, setStatus).then(resolve, reject);
+    };
+  });
 }
 
 async function waitForJob(jobId, setStatus) {

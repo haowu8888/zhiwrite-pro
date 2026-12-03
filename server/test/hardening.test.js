@@ -2,17 +2,13 @@ import test from 'node:test';
 import request from 'supertest';
 import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
 
-const PNG_BYTES = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00
-]);
-
-test('expired recharge order cannot upload proof or be approved', async () => {
+test('expired recharge order cannot obtain a new checkout pay url', async () => {
   const context = createTestApp();
   await loginUser(context);
 
   const orderResponse = await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
     .expect(201);
 
   context.db.prepare(`
@@ -22,13 +18,7 @@ test('expired recharge order cannot upload proof or be approved', async () => {
   `).run(orderResponse.body.order.id);
 
   await request(context.app)
-    .post(`/api/recharge/orders/${orderResponse.body.order.id}/proof`)
-    .field('paymentMethod', 'wechat')
-    .attach('proof', PNG_BYTES, 'proof.png')
-    .expect(400);
-
-  await request(context.app)
-    .post(`/api/admin/recharge-orders/${orderResponse.body.order.id}/approve`)
+    .get(`/api/recharge/orders/${orderResponse.body.order.id}/pay-url`)
     .expect(400);
 
   context.db.close();

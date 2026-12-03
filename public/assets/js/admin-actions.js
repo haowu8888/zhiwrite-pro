@@ -1,14 +1,10 @@
-import { apiRequest, formatMoney } from './api.js';
-import { orderStatusLabel } from './labels.js';
+import { apiRequest } from './api.js';
 import { openActionDialog, randomPassword, toast } from './ui.js';
 
 const ADJUST_REASONS = Object.freeze(['线下转账补录', '处理失败补偿', '活动赠送', '误充值扣回']);
-const REJECT_REASONS = Object.freeze(['未收到付款', '付款金额与订单不符', '截图无法核实', '付款未备注订单号']);
 const PASSWORD_MIN_LENGTH = 8;
 
 const ACTIONS = Object.freeze({
-  approve: (state, id) => approveOrder(requireRow(state.rows.orders, id)),
-  reject: (state, id) => rejectOrder(requireRow(state.rows.orders, id)),
   adjust: (state, id) => adjustPoints(requireRow(state.rows.users, id)),
   'reset-password': (state, id) => resetPassword(requireRow(state.rows.users, id))
 });
@@ -24,53 +20,6 @@ function requireRow(rows, id) {
   const row = rows.get(String(id));
   if (!row) throw new Error('列表数据已过期，请刷新后重试。');
   return row;
-}
-
-function orderDetails(order) {
-  const details = [
-    { label: '订单号', value: order.orderNo },
-    { label: '账户', value: order.email },
-    { label: '金额', value: `${formatMoney(order.amountCents)} 元` },
-    { label: '到账积分', value: `${order.points} 积分` },
-    { label: '状态', value: orderStatusLabel(order.status) }
-  ];
-  if (order.proofFilePath) {
-    details.push({ label: '付款截图', value: '在新窗口查看', href: `/api/admin/recharge-orders/${order.id}/proof` });
-  }
-  return details;
-}
-
-function approveOrder(order) {
-  return openActionDialog({
-    title: '通过充值订单',
-    message: '请先核对收款记录与截图，通过后积分立即到账，不能撤销。',
-    details: orderDetails(order),
-    submitLabel: `确认通过，到账 ${order.points} 积分`,
-    onSubmit: async () => {
-      await apiRequest(`/api/admin/recharge-orders/${order.id}/approve`, { method: 'POST' });
-      toast(`订单 ${order.orderNo} 已通过，${order.email} 到账 ${order.points} 积分。`, { tone: 'success' });
-    }
-  });
-}
-
-function rejectOrder(order) {
-  return openActionDialog({
-    title: '拒绝充值订单',
-    tone: 'danger',
-    details: orderDetails(order),
-    fields: [{
-      name: 'reason', label: '拒绝原因', type: 'textarea', required: true,
-      placeholder: '用户会在充值记录里看到这条原因', suggestions: REJECT_REASONS
-    }],
-    submitLabel: '确认拒绝',
-    onSubmit: async ({ reason }) => {
-      await apiRequest(`/api/admin/recharge-orders/${order.id}/reject`, {
-        method: 'POST',
-        body: JSON.stringify({ reason: reason.trim() })
-      });
-      toast(`订单 ${order.orderNo} 已拒绝。`, { tone: 'success' });
-    }
-  });
 }
 
 function signedPoints({ direction, points }) {

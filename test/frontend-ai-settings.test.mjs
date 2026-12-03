@@ -19,6 +19,7 @@ async function openUnconfigured(t) {
   const context = createTestApp({
     config: { appOrigin: baseUrl },
     ai: false,
+    payment: false,
     aiFetch: async (url, init) => {
       if (init.method === 'GET') {
         calls.push({ url, auth: init.headers.Authorization, method: 'GET' });

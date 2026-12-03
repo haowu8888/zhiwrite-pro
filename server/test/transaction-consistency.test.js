@@ -165,42 +165,41 @@ test('admin adjustment commits balance, ledger and audit together', async (t) =>
   });
 });
 
-test('audit failure rolls back rejection status and review fields', async (t) => {
+test('audit failure rolls back payment settings update', async (t) => {
   const context = await createContext(t);
-  const order = await createOrder(context);
-  const initialOrder = context.db.prepare('SELECT * FROM recharge_orders WHERE id = ?').get(order.id);
-  const initialAccount = accountSnapshot(context.db);
+  const before = context.db.prepare("SELECT value_json FROM app_settings WHERE key = 'payment'").get();
   blockAuditWrite(context.db);
 
   await request(context.app)
-    .post(`/api/admin/recharge-orders/${order.id}/reject`)
-    .send({ reason: '付款信息不符' })
+    .put('/api/admin/payment-settings')
+    .send({
+      gatewayUrl: 'https://pay.changed.test',
+      pid: '9999',
+      key: 'changed-secret-key',
+      channels: ['alipay']
+    })
     .expect(500);
 
-  const actualOrder = context.db.prepare('SELECT * FROM recharge_orders WHERE id = ?').get(order.id);
-  assert.deepEqual(actualOrder, initialOrder);
-  assert.deepEqual(accountSnapshot(context.db), initialAccount);
+  const after = context.db.prepare("SELECT value_json FROM app_settings WHERE key = 'payment'").get();
+  assert.deepEqual(after, before);
   assert.equal(context.db.prepare('SELECT COUNT(*) AS count FROM audit_logs').get().count, 0);
 });
 
-test('rejection commits review fields and audit together', async (t) => {
+test('payment settings update commits config and audit log without leaking secret', async (t) => {
   const context = await createContext(t);
-  const order = await createOrder(context);
-  const initialAccount = accountSnapshot(context.db);
   await request(context.app)
-    .post(`/api/admin/recharge-orders/${order.id}/reject`)
-    .send({ reason: '付款信息不符' })
+    .put('/api/admin/payment-settings')
+    .send({
+      gatewayUrl: 'https://pay.changed.test',
+      pid: '8888',
+      key: 'new-epay-secret-value',
+      channels: ['wechat']
+    })
     .expect(200);
 
-  const rejected = context.db.prepare('SELECT * FROM recharge_orders WHERE id = ?').get(order.id);
   const audits = context.db.prepare('SELECT * FROM audit_logs').all();
-  assert.equal(rejected.status, 'rejected');
-  assert.equal(rejected.reject_reason, '付款信息不符');
-  assert.equal(rejected.reviewed_by, initialAccount.user.id);
-  assert.ok(rejected.reviewed_at);
-  assert.deepEqual(accountSnapshot(context.db), initialAccount);
   assert.equal(audits.length, 1);
-  assert.equal(audits[0].action, 'recharge_rejected');
-  assert.equal(audits[0].target_id, String(order.id));
-  assert.deepEqual(JSON.parse(audits[0].detail_json), { reason: '付款信息不符' });
+  assert.equal(audits[0].action, 'payment_settings_updated');
+  assert.equal(audits[0].detail_json.includes('new-epay-secret-value'), false);
+  assert.equal(JSON.parse(audits[0].detail_json).pid, '8888');
 });

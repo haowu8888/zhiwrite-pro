@@ -1,31 +1,21 @@
 import { escapeHtml, formatMoney } from './api.js';
-import { auditActionLabel, ledgerTypeLabel, orderStatusLabel, roleLabel } from './labels.js';
-
-const REVIEWABLE_STATUSES = new Set(['pending_payment', 'proof_uploaded']);
+import {
+  auditActionLabel,
+  ledgerTypeLabel,
+  orderStatusLabel,
+  paymentMethodLabel,
+  roleLabel
+} from './labels.js';
 
 export function renderOrder(order) {
-  const proof = order.proofFilePath
-    ? `<a href="/api/admin/recharge-orders/${order.id}/proof" target="_blank">查看截图</a>`
-    : '未上传截图';
   return `<tr>
     <td>${escapeHtml(order.orderNo)}</td>
     <td>${escapeHtml(order.email)}</td>
     <td>${formatMoney(order.amountCents)} 元 / ${order.points} 积分</td>
+    <td>${escapeHtml(paymentMethodLabel(order.paymentMethod))}</td>
     <td>${escapeHtml(orderStatusLabel(order.status))}</td>
-    <td>${proof}</td>
-    <td>${renderOrderActions(order)}</td>
+    <td>${escapeHtml(order.externalTradeNo || '—')}</td>
   </tr>`;
-}
-
-function renderOrderActions(order) {
-  if (!REVIEWABLE_STATUSES.has(order.status)) return '—';
-  const approve = order.status === 'proof_uploaded'
-    ? `<button class="primary-btn" data-action="approve" data-id="${order.id}">通过</button>`
-    : '';
-  return `<div class="button-row">
-      ${approve}
-      <button class="ghost-btn" data-action="reject" data-id="${order.id}">拒绝</button>
-    </div>`;
 }
 
 export function renderUser(user) {
@@ -67,11 +57,12 @@ export function renderAudit(item) {
 export function renderSummary(summary) {
   const recharge = summary.recharge.byStatus;
   const process = summary.process.byStatus;
+  const paidCount = (recharge.paid || 0) + (recharge.approved || 0);
   return [
     renderMetric('用户数', summary.users.total),
     renderMetric('积分池', summary.points.totalBalance),
-    renderMetric('待审订单', recharge.proof_uploaded || 0),
-    renderMetric('过期订单', recharge.expired || 0),
+    renderMetric('已付订单', paidCount),
+    renderMetric('待付订单', recharge.pending_payment || 0),
     renderMetric('AI 成功', process.succeeded || 0),
     renderMetric('AI 成功率', `${Math.round((summary.process.successRate || 0) * 100)}%`),
     renderMetric('平均耗时', `${summary.process.averageDurationMs || 0}ms`),

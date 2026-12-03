@@ -29,8 +29,9 @@ export function pageRechargeOrders(db, filters = {}) {
 function buildRechargeOrdersSql(where) {
   return `
     SELECT o.id, o.order_no AS orderNo, u.email, o.package_name AS packageName,
-      o.amount_cents AS amountCents, o.points, ${ORDER_STATUS_SQL} AS status,
-      o.proof_file_path AS proofFilePath, o.expires_at AS expiresAt,
+      o.amount_cents AS amountCents, o.points, o.payment_method AS paymentMethod,
+      o.external_trade_no AS externalTradeNo, ${ORDER_STATUS_SQL} AS status,
+      o.paid_at AS paidAt, o.expires_at AS expiresAt,
       o.created_at AS createdAt
     FROM recharge_orders o
     JOIN users u ON u.id = o.user_id
@@ -176,7 +177,7 @@ function buildWhere(conditions, params) {
   };
 }
 
-function selectPage(db, { rowsSql, countSql, params, filters, itemKey }) {
+export function selectPage(db, { rowsSql, countSql, params, filters, itemKey }) {
   const pagination = parsePagination(filters);
   const rows = db.prepare(`${rowsSql} LIMIT ? OFFSET ?`).all(
     ...params,

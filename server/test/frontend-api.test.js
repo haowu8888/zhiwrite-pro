@@ -54,14 +54,17 @@ test('admin frontend exposes paginated list controls', () => {
   assert.match(adminJs, /limit/);
 });
 
-test('recharge flow exposes order copy and stable qr dimensions', () => {
+test('recharge flow exposes automatic epay checkout controls without proof upload', () => {
   const html = readFileSync('public/index.html', 'utf8');
   const rechargeJs = readFileSync('public/assets/js/recharge.js', 'utf8');
 
-  assert.match(html, /id="copyOrderNoBtn"/);
-  assert.match(html, /width="180"/);
-  assert.match(html, /height="180"/);
-  assert.match(rechargeJs, /navigator\.clipboard\.writeText/);
+  assert.match(html, /id="paymentMethodGroup"/);
+  assert.match(html, /id="openPayLink"/);
+  assert.match(html, /id="syncOrderBtn"/);
+  assert.match(html, /id="paymentSettingsForm"/);
+  assert.doesNotMatch(html, /id="proofInput"/);
+  assert.doesNotMatch(html, /id="uploadProofBtn"/);
+  assert.match(rechargeJs, /\/api\/recharge\/orders\/\$\{orderId\}\/sync/);
 });
 
 test('frontend exposes process options and accessibility affordances', () => {

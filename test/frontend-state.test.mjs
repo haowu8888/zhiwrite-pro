@@ -8,14 +8,6 @@ import { createTestApp, TEST_USER_EMAIL } from '../server/test/helpers/test-app.
 
 const TEST_TIMEOUT_MS = 30000;
 const EXPIRED_AT = '2000-01-01T00:00:00.000Z';
-const PROOF_FILE = {
-  name: 'proof.png',
-  mimeType: 'image/png',
-  buffer: Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
-    'base64'
-  )
-};
 let browser;
 
 before(async () => {
@@ -25,12 +17,13 @@ after(async () => {
   await browser?.close();
 });
 
-async function createHarness(t) {
+async function createHarness(t, { paymentFetch } = {}) {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const context = createTestApp({
     config: { appOrigin: baseUrl },
+    paymentFetch,
     aiFetch: async (_url, options) => ({
       ok: true,
       status: 200,
@@ -41,6 +34,13 @@ async function createHarness(t) {
   });
   server.on('request', context.app);
   const browserContext = await browser.newContext();
+  await browserContext.addInitScript(() => {
+    window.__openedPayUrls = [];
+    window.open = (url) => {
+      window.__openedPayUrls.push(String(url));
+      return null;
+    };
+  });
   t.after(async () => {
     await browserContext.close();
     server.closeAllConnections();
@@ -59,14 +59,8 @@ async function openPage({ page, baseUrl }) {
 
 async function createOrder({ app }) {
   const response = await request(app).post('/api/recharge/orders')
-    .send({ packageId: 'starter' }).expect(201);
+    .send({ packageId: 'starter', paymentMethod: 'wechat' }).expect(201);
   return response.body.order;
-}
-
-async function attachProof({ app }, orderId) {
-  await request(app).post(`/api/recharge/orders/${orderId}/proof`)
-    .field('paymentMethod', 'wechat')
-    .attach('proof', PROOF_FILE.buffer, PROOF_FILE.name).expect(200);
 }
 
 function expireOrder({ db }, orderId) {
@@ -76,15 +70,12 @@ function expireOrder({ db }, orderId) {
 async function createInactiveOrders(context) {
   const expired = await createOrder(context);
   expireOrder(context, expired.id);
-  const uploaded = await createOrder(context);
-  await attachProof(context, uploaded.id);
-  const approved = await createOrder(context);
-  await attachProof(context, approved.id);
-  await request(context.app).post(`/api/admin/recharge-orders/${approved.id}/approve`).expect(200);
-  const rejected = await createOrder(context);
-  await attachProof(context, rejected.id);
-  await request(context.app).post(`/api/admin/recharge-orders/${rejected.id}/reject`)
-    .send({ reason: '测试拒绝' }).expect(200);
+  const paid = await createOrder(context);
+  context.db.prepare("UPDATE recharge_orders SET status = 'paid', external_trade_no = 'PAID-1' WHERE id = ?")
+    .run(paid.id);
+  const legacyRejected = await createOrder(context);
+  context.db.prepare("UPDATE recharge_orders SET status = 'rejected', reject_reason = '历史拒绝' WHERE id = ?")
+    .run(legacyRejected.id);
 }
 
 test('history retry restores server source and rewrite options after another job',
@@ -121,9 +112,18 @@ test('history retry restores server source and rewrite options after another job
     await expect(page.locator('#diffOutput .diff-token').first()).not.toHaveClass(/changed/);
   });
 
-test('refresh restores pending order upload while inactive orders have no continue action',
+test('refresh restores pending order checkout while inactive orders have no continue action',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
-    const context = await createHarness(t);
+    let remotePaid = false;
+    const context = await createHarness(t, {
+      paymentFetch: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify(remotePaid
+          ? { code: 1, status: 1, money: '9.90', trade_no: 'SYNC-UI-1', type: 'wxpay' }
+          : { code: 1, status: 0 })
+      })
+    });
     const { page, app } = context;
     const pending = await createOrder(context);
     await createInactiveOrders(context);
@@ -131,40 +131,32 @@ test('refresh restores pending order upload while inactive orders have no contin
     await page.reload();
     await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
     await page.locator('#rechargeBtn').click();
-    await expect(page.locator('#orderList [data-order-id]')).toHaveCount(1);
-    await page.locator(`[data-order-id="${pending.id}"]`).click();
+    await expect(page.locator('#orderList [data-action="continue"]')).toHaveCount(1);
+    await page.locator(`[data-action="continue"][data-order-id="${pending.id}"]`).click();
+    await expect(page.locator('#paymentPanel')).toBeVisible();
     await expect(page.locator('#orderInfo')).toContainText(pending.orderNo);
-    await page.locator('#proofInput').setInputFiles(PROOF_FILE);
-    await page.locator('#uploadProofBtn').click();
-    await expect(page.locator('#statusLine')).toHaveText('付款截图已上传，等待管理员审核。');
+    const href = await page.locator('#openPayLink').getAttribute('href');
+    assert.match(href, /\/submit\.php\?/);
+    remotePaid = true;
+    await page.locator('#syncOrderBtn').click();
     await expect(page.locator('#paymentPanel')).toBeHidden();
-    await expect(page.locator('#orderList [data-order-id]')).toHaveCount(0);
+    await expect(page.locator('#pointsBalance')).toHaveText('12 积分');
+    await expect(page.locator('#orderList [data-action="continue"]')).toHaveCount(0);
     const orders = await request(app).get('/api/recharge/orders').expect(200);
-    const uploaded = orders.body.orders.find((order) => order.id === pending.id);
-    assert.equal(uploaded.status, 'proof_uploaded');
-    assert.equal(uploaded.hasProof, 1);
+    const settled = orders.body.orders.find((order) => order.id === pending.id);
+    assert.equal(settled.status, 'paid');
   });
 
-test('upload refreshes server expiry and blocks stale selected order before sending proof',
+test('continuing an expired order is blocked by the server and shows an error toast',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const context = await createHarness(t);
-    const { page, db } = context;
+    const { page } = context;
     const pending = await createOrder(context);
     await openPage(context);
     await page.locator('#rechargeBtn').click();
-    await page.locator(`[data-order-id="${pending.id}"]`).click();
-    await expect(page.locator('#paymentPanel')).toBeVisible();
+    await expect(page.locator(`[data-action="continue"][data-order-id="${pending.id}"]`)).toBeVisible();
     expireOrder(context, pending.id);
-    await page.locator('#proofInput').setInputFiles(PROOF_FILE);
-    const proofRequests = [];
-    page.on('request', (req) => {
-      if (req.method() === 'POST' && req.url().endsWith('/proof')) proofRequests.push(req.url());
-    });
-    await page.locator('#uploadProofBtn').click();
-    await expect(page.locator('#toastRegion .toast-error')).toContainText('已过期或不可继续付款');
+    await page.locator(`[data-action="continue"][data-order-id="${pending.id}"]`).click();
+    await expect(page.locator('#toastRegion .toast-error')).toContainText('已过期或不可继续支付');
     await expect(page.locator('#paymentPanel')).toBeHidden();
-    await expect(page.locator('#orderList [data-order-id]')).toHaveCount(0);
-    assert.equal(proofRequests.length, 0);
-    const order = db.prepare('SELECT proof_file_path FROM recharge_orders WHERE id = ?').get(pending.id);
-    assert.equal(order.proof_file_path, null);
   });

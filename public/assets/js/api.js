@@ -43,21 +43,28 @@ export function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(link.href), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
+// 精确到分，去掉末尾多余的 0：990 → 9.9，1234 → 12.34，1000 → 10。
 export function formatMoney(cents) {
-  return (cents / 100).toFixed(1);
+  return (cents / 100).toFixed(2).replace(/\.?0+$/, '');
 }
 
 export function buildWordHtml(text) {
-  const body = String(text || '')
-    .split('\n')
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
-    .join('');
+  return buildWordDocument({ title: '改写结果', blocks: [{ text }], showTitle: false });
+}
+
+/** 生成 Word 可打开的 HTML 文档：可选大标题 + 若干「小标题 + 正文」块。 */
+export function buildWordDocument({ title, blocks, showTitle = true }) {
+  const lines = (text) => String(text || '').split('\n').map((line) => `<p>${escapeHtml(line)}</p>`).join('');
+  const body = [
+    showTitle ? `<h1 style="text-align:center">${escapeHtml(title)}</h1>` : '',
+    ...blocks.map((block) => `${block.heading ? `<h2>${escapeHtml(block.heading)}</h2>` : ''}${lines(block.text)}`)
+  ].join('');
   // Word 打开 HTML 版 .doc 时按 meta 声明解码，缺少 charset 会按系统编码读成乱码。
   return [
     '\ufeff<html xmlns:o="urn:schemas-microsoft-com:office:office"',
     ' xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
     '<head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
-    '<title>改写结果</title></head>',
+    `<title>${escapeHtml(title)}</title></head>`,
     `<body>${body}</body></html>`
   ].join('');
 }

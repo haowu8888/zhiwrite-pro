@@ -17,18 +17,22 @@ test('local admin can list users and point ledger', async () => {
   context.db.close();
 });
 
-test('admin cannot approve recharge order without proof', async () => {
+test('retired manual approval and proof endpoints are not mounted', async () => {
   const context = createTestApp();
   await loginUser(context);
 
   const orderResponse = await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
     .expect(201);
 
   await request(context.app)
     .post(`/api/admin/recharge-orders/${orderResponse.body.order.id}/approve`)
-    .expect(400);
+    .expect(404);
+
+  await request(context.app)
+    .get(`/api/admin/recharge-orders/${orderResponse.body.order.id}/proof`)
+    .expect(404);
 
   context.db.close();
 });
@@ -139,25 +143,27 @@ test('admin pagination rejects invalid query values', async () => {
   context.db.close();
 });
 
-test('admin proof download rejects paths outside upload directory', async () => {
+test('admin recharge list returns payment method and external trade no', async () => {
   const context = createTestApp();
   await loginUser(context);
 
   const order = await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
+    .send({ packageId: 'starter', paymentMethod: 'alipay' })
     .expect(201);
 
   context.db.prepare(`
     UPDATE recharge_orders
-    SET proof_file_path = 'README.md', status = 'proof_uploaded'
+    SET status = 'paid', external_trade_no = 'EPAY-987654'
     WHERE id = ?
   `).run(order.body.order.id);
 
   const response = await request(context.app)
-    .get(`/api/admin/recharge-orders/${order.body.order.id}/proof`)
-    .expect(403);
+    .get('/api/admin/recharge-orders?status=paid')
+    .expect(200);
 
-  assert.equal(response.body.code, 'PROOF_PATH_FORBIDDEN');
+  assert.equal(response.body.orders.length, 1);
+  assert.equal(response.body.orders[0].paymentMethod, 'alipay');
+  assert.equal(response.body.orders[0].externalTradeNo, 'EPAY-987654');
   context.db.close();
 });

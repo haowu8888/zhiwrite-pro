@@ -1,46 +1,61 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { createTestApp, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { createTestApp, TEST_PAYMENT_SETTINGS, TEST_USER_EMAIL, loginUser } from './helpers/test-app.js';
+import { EPAY_SIGN_TYPE, EPAY_SUCCESS_STATUS, formatYuan, signEpayParams } from '../src/features/payment/epay.client.js';
 
-const PNG_BYTES = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00
-]);
-
-test('recharge order moves from pending payment to proof uploaded', async () => {
+test('recharge order moves from pending payment to paid on valid epay callback', async () => {
   const context = createTestApp();
   await loginUser(context);
 
   const created = await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
     .expect(201);
 
   assert.equal(created.body.order.status, 'pending_payment');
 
-  const uploaded = await request(context.app)
-    .post(`/api/recharge/orders/${created.body.order.id}/proof`)
-    .field('paymentMethod', 'wechat')
-    .attach('proof', PNG_BYTES, 'proof.png')
-    .expect(200);
+  const notify = {
+    pid: TEST_PAYMENT_SETTINGS.pid,
+    trade_no: `OP-${created.body.order.orderNo}`,
+    out_trade_no: created.body.order.orderNo,
+    type: 'wxpay',
+    name: created.body.order.packageName,
+    money: formatYuan(created.body.order.amountCents),
+    trade_status: EPAY_SUCCESS_STATUS
+  };
+  await request(context.rawApp)
+    .get('/api/payments/epay/notify')
+    .query({ ...notify, sign: signEpayParams(notify, TEST_PAYMENT_SETTINGS.key), sign_type: EPAY_SIGN_TYPE })
+    .expect(200, 'success');
 
-  assert.equal(uploaded.body.order.status, 'proof_uploaded');
+  const orders = await request(context.app).get('/api/recharge/orders').expect(200);
+  assert.equal(orders.body.orders[0].status, 'paid');
   context.db.close();
 });
 
-test('fake image proof is rejected by magic number validation', async () => {
+test('forged epay callback is rejected without crediting order', async () => {
   const context = createTestApp();
   await loginUser(context);
   const created = await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' });
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
+    .expect(201);
 
-  await request(context.app)
-    .post(`/api/recharge/orders/${created.body.order.id}/proof`)
-    .field('paymentMethod', 'wechat')
-    .attach('proof', Buffer.from('not an image'), 'proof.png')
-    .expect(400);
+  await request(context.rawApp)
+    .get('/api/payments/epay/notify')
+    .query({
+      pid: TEST_PAYMENT_SETTINGS.pid,
+      out_trade_no: created.body.order.orderNo,
+      money: '9.90',
+      trade_status: EPAY_SUCCESS_STATUS,
+      sign: '0'.repeat(32),
+      sign_type: EPAY_SIGN_TYPE
+    })
+    .expect(400, 'fail');
 
+  const orders = await request(context.app).get('/api/recharge/orders').expect(200);
+  assert.equal(orders.body.orders[0].status, 'pending_payment');
   context.db.close();
 });
 
@@ -71,7 +86,7 @@ test('admin recharge list supports status and email filters', async () => {
 
   await request(context.app)
     .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
+    .send({ packageId: 'starter', paymentMethod: 'wechat' })
     .expect(201);
 
   const response = await request(context.app)

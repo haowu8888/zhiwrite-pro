@@ -10,7 +10,7 @@ export const RECHARGE_ORDERS_SCHEMA = `
       CHECK (payment_method IN ('wechat', 'alipay', 'unknown')),
     proof_file_path TEXT,
     status TEXT NOT NULL DEFAULT 'pending_payment'
-      CHECK (status IN ('pending_payment', 'proof_uploaded', 'expired', 'approved', 'rejected')),
+      CHECK (status IN ('pending_payment', 'proof_uploaded', 'paid', 'expired', 'approved', 'rejected')),
     reject_reason TEXT,
     reviewed_by INTEGER REFERENCES users(id),
     reviewed_at TEXT,
@@ -28,7 +28,7 @@ const ORDER_COLUMNS = Object.freeze([
 
 export function migrateRechargeOrders(db) {
   const currentSchema = tableSchema(db, 'recharge_orders');
-  if (currentSchema?.includes("'pending'")) {
+  if (currentSchema && (currentSchema.includes("'pending'") || !currentSchema.includes("'paid'"))) {
     if (tableSchema(db, 'recharge_orders_old')) {
       throw new Error('充值订单存在两个旧版表，请核对 recharge_orders 和 recharge_orders_old 后重试迁移');
     }
