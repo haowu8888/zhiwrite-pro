@@ -1,6 +1,6 @@
 import { apiRequest } from './api.js';
 
-export function createPointsController({ state, setStatus }) {
+export function createPointsController({ state, setStatus, onAccountRender }) {
   const balanceNode = document.getElementById('pointsBalance');
   const emailNode = document.getElementById('userEmail');
   const adminBtn = document.getElementById('adminBtn');
@@ -16,6 +16,7 @@ export function createPointsController({ state, setStatus }) {
     adminBtn.classList.toggle('hidden', user?.role !== 'admin');
     loginBtn.classList.toggle('hidden', Boolean(user));
     logoutBtn.classList.toggle('hidden', !user);
+    onAccountRender?.();
   }
 
   async function refreshBalance() {

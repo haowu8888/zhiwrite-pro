@@ -107,3 +107,20 @@ test('deleting a paper asks for confirmation in the page',
     await expect(page.locator('#paperList')).toContainText('还没有论文');
     assert.equal(db.prepare('SELECT COUNT(*) AS total FROM papers').get().total, 0);
   });
+
+test('the new-paper form shows the estimated points and warns when the balance is short',
+  { timeout: TEST_TIMEOUT_MS }, async (t) => {
+    const { page, baseUrl, app, user } = await harness(t);
+    await request(app).post(`/api/admin/users/${user.id}/adjust-points`).send({ points: -25, reason: '测试' }).expect(200);
+    await page.goto(`${baseUrl}/#paper`);
+    const estimate = page.locator('#paperEstimate');
+    await expect(estimate).toHaveText('预计消耗约 8 积分，当前余额 7 积分，不够写完全文，请先充值或调低目标字数');
+    await expect(estimate).toHaveClass(/is-short/);
+
+    await page.locator('#paperChars').fill('6000');
+    await expect(estimate).toHaveText('预计消耗约 6 积分，当前余额 7 积分');
+    await expect(estimate).not.toHaveClass(/is-short/);
+
+    await page.locator('#paperChars').fill('2000');
+    await expect(estimate).toHaveText('目标字数填 3000–15000 字后显示预计消耗');
+  });

@@ -5,6 +5,7 @@ import { createRechargeController } from './recharge.js';
 import { createRedeemController } from './redeem.js';
 import { createAdminController } from './admin.js';
 import { createPaperController } from './paper.js';
+import { createPaperEstimate } from './paper-estimate.js';
 import { createViewSwitcher } from './views.js';
 import { buildWordHtml, saveBlob } from './api.js';
 import { showError, toast } from './ui.js';
@@ -16,7 +17,8 @@ function setStatus(message) {
   statusLine.textContent = message;
 }
 
-const points = createPointsController({ state, setStatus });
+const paperEstimate = createPaperEstimate({ state });
+const points = createPointsController({ state, setStatus, onAccountRender: paperEstimate.render });
 let views = null;
 const auth = createAuthController({
   state,

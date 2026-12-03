@@ -1,7 +1,8 @@
 import { escapeHtml } from './api.js';
 import { paperStatusLabel, paperTypeLabel } from './labels.js';
 
-const CHARS_PER_POINT = 1000;
+// 与服务端 pricing.js 一致，只用于展示预计积分，实际扣分以服务端为准。
+export const CHARS_PER_POINT = 1000;
 const ACTIVE_STATUSES = new Set(['outlining', 'writing']);
 const MISSING_NOTE = '正文中标「[待补充文献]」的地方还需要你补充真实文献，可以用这些关键词到知网、万方、维普、Google Scholar 检索：';
 

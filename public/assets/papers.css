@@ -181,3 +181,6 @@
 .doc-caret { display: inline-block; width: 8px; height: 1em; vertical-align: text-bottom; background: var(--brand); animation: caret-blink 1s steps(2) infinite; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .doc-caret { animation: none; } }
+.paper-estimate { margin: 0; color: var(--quiet); font-size: 13px; }
+.paper-estimate strong { color: var(--ink); }
+.paper-estimate.is-short, .paper-estimate.is-short strong { color: var(--proof); }
