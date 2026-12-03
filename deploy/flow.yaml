@@ -5,7 +5,7 @@
 #   ZHIWRITE_PUBLIC_URL   用户访问地址，如 https://write.example.com（必填；易支付回调地址由它拼出）
 #   ZHIWRITE_PORT         宿主机端口，只绑 127.0.0.1，由反向代理转发（必填）
 #   ZHIWRITE_TRUST_PROXY  反向代理层数，默认 1
-# 流水线机密 ZHIWRITE_DEPLOY_KEY：仓库只读 Deploy Key 的私钥（仓库是私有的，Flow 不能匿名拉取，所以不配 source，手动运行发布 master）
+# 公开仓库匿名拉取，不需要任何凭据；手动运行发布 master 最新提交
 name: zhiwrite
 concurrency:
   group: zhiwrite-prod           # 同一时间只有一次发布
@@ -20,10 +20,8 @@ stages:
           hosts: outline-server
           target: /opt/zhiwrite
         env:
-          REPO: git@github.com:haowu8888/zhiwrite-pro.git
-          REPO_443: ssh://git@ssh.github.com:443/haowu8888/zhiwrite-pro.git
+          REPO: https://github.com/haowu8888/zhiwrite-pro.git
           BRANCH: master
-          GITHUB_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
           NODE_IMAGE: node:24-alpine
           NPM_REGISTRY: https://registry.npmmirror.com
         steps:
@@ -36,27 +34,32 @@ stages:
               fi
           - name: 拉取代码
             run: |
-              # 仓库是私有的：用只读 Deploy Key（流水线机密 ZHIWRITE_DEPLOY_KEY）走 SSH 拉取，不经第三方加速地址
-              # GitHub 主机公钥写死（来自 api.github.com/meta），不信任首次连接；22 端口不通时走 ssh.github.com:443
-              [ -n "${ZHIWRITE_DEPLOY_KEY:-}" ] || { echo "请在流水线机密里设置 ZHIWRITE_DEPLOY_KEY（仓库只读 Deploy Key 私钥）"; exit 1; }
-              umask 077
-              printf '%s\n' "$ZHIWRITE_DEPLOY_KEY" > deploy_key
-              printf '%s\n' "github.com $GITHUB_HOST_KEY" "[ssh.github.com]:443 $GITHUB_HOST_KEY" > known_hosts
-              export GIT_SSH_COMMAND="ssh -i $PWD/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$PWD/known_hosts -o StrictHostKeyChecking=yes -o ConnectTimeout=20"
-              REF="${FLOW_GIT_COMMIT:-}"
-              [ "${FLOW_GIT_BRANCH:-$BRANCH}" = "$BRANCH" ] || REF=""
-              rm -rf src && git init -q src
-              ok=""
-              for i in 1 2 3; do
-                for url in "$REPO" "$REPO_443"; do
-                  if timeout 300 git -C src fetch -q --depth 1 "$url" "${REF:-refs/heads/$BRANCH}"; then ok=1; break 2; fi
-                  echo "从 $url 拉取失败（$i/3）"
-                done
-                sleep 5
+              # 服务器直连 GitHub 常断：先确定目标提交，再经加速地址下载，核对提交号一致才构建，防止代理篡改代码
+              # 取目标提交：直连 GitHub 查（单次 20 秒，卡住就重试）；直连一直不通时让两个加速地址各查一次，两边一致才用
+              WANT=""
+              for i in 1 2 3 4 5 6; do
+                WANT="$(timeout 20 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 ls-remote "$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                [ -n "$WANT" ] && break
+                echo "直连 GitHub 查询提交号失败（$i/6）"; sleep 3
               done
-              rm -f deploy_key
-              [ -n "$ok" ] || { echo "拉取代码失败（GitHub 22 和 443 端口都不通）"; exit 1; }
-              git -C src reset -q --hard FETCH_HEAD
+              for i in 1 2 3; do
+                [ -n "$WANT" ] && break
+                A="$(timeout 30 git ls-remote "https://ghfast.top/$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                B="$(timeout 30 git ls-remote "https://gh-proxy.com/$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                if [ -n "$A" ] && [ "$A" = "$B" ]; then WANT="$A"; echo "直连不通，两个加速地址查到的提交一致"; else echo "加速地址查询失败或不一致（$i/3）：${A:-无} / ${B:-无}"; sleep 5; fi
+              done
+              [ -n "$WANT" ] || { echo "无法获取 $BRANCH 的提交号（直连 GitHub 和加速地址都失败）"; exit 1; }
+              echo "目标提交 $WANT"
+              rm -rf src && git init -q src
+              for url in "https://ghfast.top/$REPO" "https://gh-proxy.com/$REPO" "$REPO"; do
+                if timeout 300 git -C src -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --depth 1 "$url" "$WANT" 2>/dev/null \
+                  || timeout 300 git -C src -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --depth 1 "$url" "$BRANCH"; then
+                  [ "$(git -C src rev-parse FETCH_HEAD)" = "$WANT" ] && { echo "已从 ${url%%/https*} 拉取"; break; }
+                  echo "$url 返回的提交与 GitHub 不一致，跳过"
+                fi
+                [ "$url" = "$REPO" ] && { echo "拉取代码失败"; exit 1; }
+              done
+              git -C src reset -q --hard "$WANT"
               git -C src log -1 --format='%h %s (%an, %ad)' --date=iso
           - name: 后端测试
             run: |
