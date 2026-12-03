@@ -209,6 +209,8 @@ docker compose up -d --build
 - `ZHIWRITE_PUBLIC_URL`：对外访问地址。易支付的回调地址由它拼出。
 - `ZHIWRITE_PORT`：宿主机端口，只绑定 `127.0.0.1`，由 1Panel 反向代理转发。
 
+反向代理需要关掉缓冲（`proxy_buffering off`），并把读写超时放到 600 秒以上，因为改写和写论文都是 SSE 流式输出。付款截图最大 5MB，所以 `client_max_body_size` 要不小于 10m。
+
 数据库和上传文件在服务器的 `/opt/zhiwrite/data`，备份在 `/opt/zhiwrite/backups`。服务器上保留最近 3 个镜像，回滚时在 Flow 里对旧的运行记录执行回滚；如果新版本已经迁移过数据库，需要同时用 `backups/` 里的备份恢复数据库。
 
 ## 测试
