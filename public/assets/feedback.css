@@ -34,7 +34,7 @@
 .action-control { display: flex; gap: 8px; }
 .action-control > :is(input, textarea) { flex: 1; min-width: 0; }
 
-.dialog-panel textarea {
+:is(.dialog-panel, .admin-main) textarea {
   width: 100%;
   border: 1px solid var(--rule);
   border-radius: var(--radius);

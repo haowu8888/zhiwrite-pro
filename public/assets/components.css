@@ -41,7 +41,7 @@
 
 .dialog-title h2 { font-family: var(--font-serif); font-size: 19px; }
 
-.dialog-panel h3 {
+:is(.dialog-panel, .admin-main) h3 {
   margin-top: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--rule);
@@ -50,7 +50,7 @@
 
 .dialog-panel > label { color: var(--quiet); font-size: 13px; margin-bottom: -6px; }
 
-.dialog-panel :is(input, select) {
+:is(.dialog-panel, .admin-main) :is(input, select) {
   width: 100%;
   min-width: 0;
   height: 38px;
@@ -62,7 +62,14 @@
 
 .dialog-panel input[type="file"] { height: auto; padding: 8px; }
 
-.dialog .button-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+:is(.dialog-panel, .admin-main) :is(input[type="checkbox"], input[type="radio"]) {
+  width: auto;
+  height: auto;
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+:is(.dialog, .admin-main) .button-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
 .form-hint { color: var(--quiet); font-size: 13px; line-height: 1.6; }
 
@@ -204,8 +211,6 @@ a.primary-btn {
   min-width: 0;
 }
 
-.order-list.compact { max-height: 240px; }
-
 .order-card {
   display: grid;
   gap: 6px;
@@ -276,7 +281,7 @@ a.primary-btn {
 .data-table th { color: var(--quiet); font-size: 13px; font-weight: 400; background: var(--paper-tint); }
 .data-table .button-row { gap: 4px; }
 .data-table a { color: var(--brand); }
-.dialog .data-table button { min-height: 30px; padding: 0 10px; font-size: 13px; }
+:is(.dialog, .admin-main) .data-table button { min-height: 30px; padding: 0 10px; font-size: 13px; }
 
 @media (max-width: 860px) {
   .package-grid, .qr-grid, .admin-filters, .metric-grid, .redeem-form,

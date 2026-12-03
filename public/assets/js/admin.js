@@ -6,6 +6,7 @@ import { createRedeemAdminController } from './redeem-admin.js';
 import { createPackagesAdminController } from './packages-admin.js';
 import { createScholarSettingsController } from './scholar-settings.js';
 import { showError } from './ui.js';
+import { replaceHash } from './views.js';
 import {
   renderAudit,
   renderLedger,
@@ -16,10 +17,35 @@ import {
 } from './admin-render.js';
 
 const PAGE_SIZE = 20;
+const DEFAULT_TAB = 'overview';
 
+// 切到分栏时要加载的内容：lists 每次都重新拉；settings 是表单，进入后台后只加载一次，
+// 免得来回切分栏冲掉没保存的输入。
+const TABS = Object.freeze({
+  overview: { lists: [loadSummary] },
+  users: { lists: [loadUsers] },
+  orders: { lists: [loadOrders] },
+  ledger: { lists: [loadLedger] },
+  redeem: { settings: ['redeem', 'packages'], lists: [(state) => state.redeemAdmin.loadCodes()] },
+  packages: { settings: ['packages', 'payment'] },
+  ai: { settings: ['ai', 'scholar'] },
+  audit: { lists: [loadAudit] }
+});
+
+const SETTINGS_LOADERS = Object.freeze({
+  ai: (state) => state.aiSettings.load(),
+  scholar: (state) => state.scholarSettings.load(),
+  payment: (state) => state.paymentSettings.load(),
+  packages: (state) => state.packagesAdmin.load(),
+  redeem: (state) => state.redeemAdmin.loadSettings()
+});
+
+/** 后台页面：左侧分栏切换，当前分栏记在地址栏 #admin/<分栏>。 */
 export function createAdminController({ refreshBalance, onAiSettingsChange }) {
   const state = {
     elements: getAdminElements(),
+    tab: null,
+    loadedSettings: new Set(),
     pages: { orders: 0, users: 0, ledger: 0, audit: 0 },
     rows: { orders: new Map(), users: new Map() },
     aiSettings: createAiSettingsController({ onChange: onAiSettingsChange }),
@@ -30,11 +56,16 @@ export function createAdminController({ refreshBalance, onAiSettingsChange }) {
   };
   state.packagesAdmin = createPackagesAdminController({ onChange: state.redeemAdmin.setPackages });
   bindAdminEvents(state);
+  return {
+    show: (tab) => showTab(state, tab || state.tab || DEFAULT_TAB),
+    leave: () => leaveAdmin(state)
+  };
 }
 
 function getAdminElements() {
   return {
-    dialog: document.getElementById('adminDialog'),
+    tabs: [...document.querySelectorAll('[role="tab"][data-admin-tab]')],
+    panels: [...document.querySelectorAll('[data-admin-panel]')],
     list: document.getElementById('adminOrders'),
     usersList: document.getElementById('adminUsers'),
     ledgerList: document.getElementById('adminLedger'),
@@ -61,8 +92,9 @@ function getAdminElements() {
 }
 
 function bindAdminEvents(state) {
-  document.getElementById('adminBtn').addEventListener('click', () => openAdmin(state).catch(showError));
-  document.getElementById('closeAdminBtn').addEventListener('click', () => state.elements.dialog.close());
+  state.elements.tabs.forEach((tab) => {
+    tab.addEventListener('click', () => showTab(state, tab.dataset.adminTab));
+  });
   document.getElementById('adminFilterBtn').addEventListener('click', () => reloadFirstPage(state, 'orders'));
   document.getElementById('adminUserFilterBtn').addEventListener('click', () => reloadFirstPage(state, 'users'));
   document.getElementById('adminLedgerFilterBtn').addEventListener('click', () => reloadFirstPage(state, 'ledger'));
@@ -70,26 +102,34 @@ function bindAdminEvents(state) {
   bindExportButtons(state);
 }
 
-async function openAdmin(state) {
-  state.elements.dialog.showModal();
+function showTab(state, requested) {
+  const tab = Object.hasOwn(TABS, requested) ? requested : DEFAULT_TAB;
+  state.tab = tab;
+  state.elements.tabs.forEach((button) => {
+    button.setAttribute('aria-selected', String(button.dataset.adminTab === tab));
+  });
+  state.elements.panels.forEach((panel) => panel.classList.toggle('hidden', panel.dataset.adminPanel !== tab));
+  replaceHash(`admin/${tab}`);
+  loadTab(state, tab).catch(showError);
+}
+
+async function loadTab(state, tab) {
+  const { settings = [], lists = [] } = TABS[tab];
+  const pending = settings.filter((key) => !state.loadedSettings.has(key));
+  pending.forEach((key) => state.loadedSettings.add(key));
   await Promise.all([
-    state.aiSettings.load(),
-    state.scholarSettings.load(),
-    state.paymentSettings.load(),
-    state.redeemAdmin.load(),
-    state.packagesAdmin.load(),
-    refreshAdmin(state)
+    ...pending.map((key) => SETTINGS_LOADERS[key](state).catch((err) => {
+      state.loadedSettings.delete(key);
+      throw err;
+    })),
+    ...lists.map((loader) => loader(state))
   ]);
 }
 
-async function refreshAdmin(state) {
-  await Promise.all([
-    loadSummary(state),
-    loadOrders(state),
-    loadUsers(state),
-    loadLedger(state),
-    loadAudit(state)
-  ]);
+// 离开后台：明文兑换码不留在页面里，下次进来重新读取设置。
+function leaveAdmin(state) {
+  state.redeemAdmin.clearOutput();
+  state.loadedSettings.clear();
 }
 
 async function loadSummary({ elements }) {
@@ -229,5 +269,5 @@ function bindDownload(buttonId, filename, buildQuery) {
 
 async function handleAction(state, button) {
   const done = await runAdminAction(state, button.dataset.action, button.dataset.id);
-  if (done) await Promise.all([refreshAdmin(state), state.refreshBalance()]);
+  if (done) await Promise.all([loadTab(state, state.tab), state.refreshBalance()]);
 }

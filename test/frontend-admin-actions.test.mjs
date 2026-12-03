@@ -12,12 +12,13 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function openAdmin(t) {
+// raw=true 时不自动带管理员会话，用来模拟普通用户自己登录。
+async function startPage(t, { raw = false } = {}) {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const context = createTestApp({ config: { appOrigin: baseUrl } });
-  server.on('request', context.app);
+  server.on('request', raw ? context.rawApp : context.app);
   const browserContext = await browser.newContext();
   t.after(async () => {
     await browserContext.close();
@@ -27,11 +28,18 @@ async function openAdmin(t) {
   });
   const page = await browserContext.newPage();
   page.on('dialog', () => assert.fail('不应再出现浏览器原生弹窗'));
+  return { ...context, page, baseUrl };
+}
+
+async function openAdmin(t) {
+  const context = await startPage(t);
+  const { page, baseUrl } = context;
   await page.goto(baseUrl);
   await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
   await page.locator('#adminBtn').click();
+  await page.locator('#adminTabUsers').click();
   await expect(page.locator('#adminUsers [data-action="adjust"]')).toBeVisible();
-  return { ...context, page };
+  return context;
 }
 
 function ledgerCount(db) {
@@ -74,6 +82,8 @@ test('deduction with a suggested reason updates the ledger and shows a toast',
 test('admin can save and test epay payment settings from the admin panel',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const { page, db } = await openAdmin(t);
+    await page.locator('#adminTabPackages').click();
+    await expect(page.locator('#paymentSettingsState')).not.toHaveText('读取中');
     await page.locator('#paymentGatewayUrl').fill('https://pay.browser.test');
     await page.locator('#paymentPid').fill('3030');
     await page.locator('#paymentKey').fill('browser-epay-secret-7777');
@@ -104,4 +114,45 @@ test('password reset can generate a visible random password',
     const oldCookie = register.headers['set-cookie'][0].split(';')[0];
     await request(rawApp).get('/api/me').set('Cookie', oldCookie).expect(401);
     await request(rawApp).post('/api/auth/login').send({ email: 'dave@example.com', password }).expect(200);
+  });
+
+test('admin page tabs live in the address bar and survive a reload',
+  { timeout: TEST_TIMEOUT_MS }, async (t) => {
+    const { page } = await openAdmin(t);
+    await page.locator('#adminTabLedger').click();
+    await expect(page).toHaveURL(/#admin\/ledger$/);
+    await expect(page.locator('#adminUsers')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('#adminView')).toBeVisible();
+    await expect(page.locator('#adminTabLedger')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#adminLedger tbody tr').first()).toBeVisible();
+
+    await page.locator('#tabPaper').click();
+    await expect(page.locator('#adminView')).toBeHidden();
+    await expect(page).toHaveURL(/#paper$/);
+    // 回到后台时停在上次的分栏。
+    await page.locator('#adminBtn').click();
+    await expect(page.locator('#adminTabLedger')).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/#admin\/ledger$/);
+    await page.locator('#adminTabOverview').click();
+    await expect(page.locator('#adminSummary .metric-card').first()).toBeVisible();
+  });
+
+test('non-admin visitors opening #admin stay on the rewrite page',
+  { timeout: TEST_TIMEOUT_MS }, async (t) => {
+    const { page, rawApp, baseUrl } = await startPage(t, { raw: true });
+    await request(rawApp).post('/api/auth/register')
+      .send({ email: 'erin@example.com', password: 'erin-password' }).expect(201);
+    await page.goto(`${baseUrl}/#admin/users`);
+    await expect(page.locator('#statusLine')).toHaveText('请先登录或注册账号。');
+    await expect(page.locator('#adminView')).toBeHidden();
+    await expect(page.locator('#rewriteView')).toBeVisible();
+    await page.locator('#loginBtn').click();
+    await page.locator('#authEmail').fill('erin@example.com');
+    await page.locator('#authPassword').fill('erin-password');
+    await page.locator('#loginSubmitBtn').click();
+    await expect(page.locator('#userEmail')).toHaveText('erin@example.com');
+    await expect(page.locator('#adminBtn')).toBeHidden();
+    await expect(page.locator('#adminView')).toBeHidden();
+    await expect(page.locator('#rewriteView')).toBeVisible();
   });

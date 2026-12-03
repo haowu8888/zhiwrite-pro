@@ -36,6 +36,7 @@ test('admin generates codes, redeems one in the recharge dialog and voids anothe
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const { page, db } = await openPage(t, { payment: false });
     await page.locator('#adminBtn').click();
+    await page.locator('#adminTabRedeem').click();
     await expect(page.locator('#redeemAdminState')).toHaveText('未设购买链接');
     await page.locator('#redeemPurchaseUrl').fill('https://shop.example.test/item');
     await page.locator('#redeemSettingsSaveBtn').click();
@@ -57,7 +58,12 @@ test('admin generates codes, redeems one in the recharge dialog and voids anothe
     await page.locator('#actionSubmit').click();
     await expect(page.locator('#redeemCodes tbody')).toContainText('已作废');
 
-    await page.locator('#closeAdminBtn').click();
+    // 切到别的分栏明文还在，离开后台才清掉。
+    await page.locator('#adminTabUsers').click();
+    await page.locator('#adminTabRedeem').click();
+    await expect(page.locator('#redeemOutputCodes')).not.toHaveValue('');
+    await page.locator('#tabRewrite').click();
+    await expect(page.locator('#adminView')).toBeHidden();
     await expect(page.locator('#redeemOutputCodes')).toHaveValue('');
 
     await page.locator('#rechargeBtn').click();
@@ -93,6 +99,7 @@ test('admin edits package prices; recharge list and redeem presets follow',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const { page, db } = await openPage(t);
     await page.locator('#adminBtn').click();
+    await page.locator('#adminTabPackages').click();
     await expect(page.locator('#packagesAdminState')).toHaveText('默认价格');
     await expect(page.locator('#packagesRows .package-row')).toHaveCount(3);
 
@@ -113,15 +120,17 @@ test('admin edits package prices; recharge list and redeem presets follow',
     assert.deepEqual(stored.packages.map((item) => [item.name, item.amountCents, item.points]),
       [['入门包', 990, 10], ['标准包', 1999, 30], ['年度包', 19900, 500]]);
 
+    await page.locator('#adminTabRedeem').click();
     await page.locator('#redeemPackagePreset').selectOption({ label: '年度包 · 199 元 / 500 积分' });
     await expect(page.locator('#redeemPoints')).toHaveValue('500');
     await expect(page.locator('#redeemNote')).toHaveValue('年度包 199 元');
 
+    await page.locator('#adminTabPackages').click();
     await page.locator('#packagesRows .package-row').nth(0).locator('[data-field="price"]').fill('abc');
     await page.locator('#packagesSaveBtn').click();
     await expect(page.locator('#packagesResult')).toContainText('第 1 个套餐价格');
 
-    await page.locator('#closeAdminBtn').click();
+    await page.locator('#tabRewrite').click();
     await page.locator('#rechargeBtn').click();
     await expect(page.locator('#packageList .package-card')).toHaveCount(3);
     await expect(page.locator('#packageList')).toContainText('19.99 元');

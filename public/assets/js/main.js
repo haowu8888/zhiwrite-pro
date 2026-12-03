@@ -28,12 +28,16 @@ const auth = createAuthController({
 });
 
 const paper = createPaperController({ state, auth, points });
-views = createViewSwitcher({ onShow: { paper: () => paper.onShow().catch(showError) } });
+const admin = createAdminController({ refreshBalance: points.refreshBalance, onAiSettingsChange: () => auth.loadMe() });
+views = createViewSwitcher({
+  onShow: { paper: () => paper.onShow().catch(showError), admin: admin.show },
+  onHide: { admin: admin.leave },
+  canShow: (view) => view !== 'admin' || state.user?.role === 'admin'
+});
 
 createProcessController({ state, auth, points, setStatus });
 const redeem = createRedeemController({ points, setStatus });
 createRechargeController({ state, auth, points, redeem, setStatus });
-createAdminController({ refreshBalance: points.refreshBalance, onAiSettingsChange: () => auth.loadMe() });
 
 document.getElementById('copyBtn').addEventListener('click', async () => {
   try {

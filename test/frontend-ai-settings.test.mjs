@@ -48,6 +48,7 @@ test('admin configures the AI model in the browser, tests it and saves it',
     const { page, calls, db } = await openUnconfigured(t);
     await expect(page.locator('#statusLine')).toHaveText('AI 模型还没有配置，请先到「后台 → AI 模型」里填写并保存。');
     await page.locator('#adminBtn').click();
+    await page.locator('#adminTabAi').click();
     await expect(page.locator('#aiSettingsState')).toHaveText('未配置');
     await expect(page.locator('#aiSettingsResult')).toContainText('还没有配置 AI 模型');
 
@@ -73,6 +74,7 @@ test('invalid AI settings show the server error inside the form',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const { page } = await openUnconfigured(t);
     await page.locator('#adminBtn').click();
+    await page.locator('#adminTabAi').click();
     await expect(page.locator('#aiSettingsState')).toHaveText('未配置');
     await page.locator('#aiBaseUrl').fill('ftp://bad.example.com');
     await page.locator('#aiModel').fill('m');
@@ -86,6 +88,7 @@ test('admin fetches the model list and picks a model from it',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const { page, calls } = await openUnconfigured(t);
     await page.locator('#adminBtn').click();
+    await page.locator('#adminTabAi').click();
     await expect(page.locator('#aiSettingsState')).toHaveText('未配置');
     await expect(page.locator('#aiModelPicker')).toBeHidden();
     await page.locator('#aiBaseUrl').fill('https://llm.example.com/v1');

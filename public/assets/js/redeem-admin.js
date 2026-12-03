@@ -10,7 +10,6 @@ const PAGE_SIZE = 20;
 /** 后台「兑换码」分区：购买链接、批量生成（明文只显示一次）、列表与作废。 */
 export function createRedeemAdminController() {
   const nodes = requireNodes({
-    dialog: 'adminDialog',
     state: 'redeemAdminState',
     settingsForm: 'redeemSettingsForm',
     purchaseUrl: 'redeemPurchaseUrl',
@@ -39,7 +38,9 @@ export function createRedeemAdminController() {
   const view = { nodes, pageIndex: 0, rows: new Map(), lastBatch: null, packages: [] };
   bindEvents(view);
   return {
-    load: () => Promise.all([loadSettings(view), loadCodes(view)]),
+    loadSettings: () => loadSettings(view),
+    loadCodes: () => loadCodes(view),
+    clearOutput: () => clearOutput(view),
     setPackages: (packages) => renderPresets(view, packages)
   };
 }
@@ -56,8 +57,6 @@ function bindEvents(view) {
     runBusy({ buttons: [nodes.generateBtn], button: nodes.generateBtn, result: nodes.generateResult,
       action: () => generate(view) });
   });
-  // 关闭后台即清掉明文兑换码，避免留在页面里。
-  nodes.dialog.addEventListener('close', () => clearOutput(view));
   nodes.preset.onchange = () => applyPreset(view);
   nodes.copyBtn.onclick = () => copyCodes(view).catch(showError);
   nodes.downloadBtn.onclick = () => downloadCodes(view);
@@ -117,7 +116,7 @@ async function generate(view) {
   view.lastBatch = batch;
   const note = batch.note ? `「${batch.note}」` : '';
   nodes.outputInfo.textContent = `批次 ${batch.batchNo}${note}：${batch.codes.length} 张，每张 ${batch.points} 积分。`
-    + '这些兑换码只显示这一次，关掉后台前请复制或下载保存。';
+    + '这些兑换码只显示这一次，离开后台前请复制或下载保存。';
   nodes.outputCodes.value = batch.codes.join('\n');
   nodes.output.classList.remove('hidden');
   showResult(nodes.generateResult, '', true);

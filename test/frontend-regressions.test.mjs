@@ -103,6 +103,7 @@ test('admin adjustments and epay return redirect refresh the account balance',
       .send({ packageId: 'starter', paymentMethod: 'wechat' }).expect(201)).body.order;
     await openPage(context);
     await page.locator('#adminBtn').click();
+    await page.locator('#adminTabUsers').click();
     await page.locator('#adminUsers [data-action="adjust"]').click();
     await page.locator('#action-points').fill(String(ADJUSTED_POINTS));
     await page.locator('#action-reason').fill('浏览器调账测试');
