@@ -33,7 +33,8 @@ export function createPointsController({ state, setStatus, onAccountRender }) {
     estimateController?.abort();
   }
 
-  async function estimate(text) {
+  /** versions：同时生成几个版本，每个版本各扣一次积分。 */
+  async function estimate(text, versions = 1) {
     invalidateEstimate();
     if (!state.user || !text.trim()) {
       estimateBadge.textContent = '预计扣 0 积分';
@@ -44,7 +45,7 @@ export function createPointsController({ state, setStatus, onAccountRender }) {
     try {
       const data = await apiRequest('/api/process/estimate', {
         method: 'POST',
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, versions }),
         signal: controller.signal
       });
       if (controller.signal.aborted) return null;

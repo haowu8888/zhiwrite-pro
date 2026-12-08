@@ -94,7 +94,7 @@ test('async process result write failure rolls back charge and exposes failed jo
     .send({ text: INPUT_TEXT })
     .expect(202);
   const response = await request(context.app)
-    .get(`/api/process/jobs/${created.body.job.id}`)
+    .get(`/api/process/jobs/${created.body.jobs[0].id}`)
     .expect(200);
 
   assert.equal(response.body.job.status, 'failed');

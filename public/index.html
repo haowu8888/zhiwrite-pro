@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/components.css">
   <link rel="stylesheet" href="/assets/feedback.css">
+  <link rel="stylesheet" href="/assets/rewrite.css">
   <link rel="stylesheet" href="/assets/papers.css">
   <link rel="stylesheet" href="/assets/admin.css">
 </head>
@@ -58,6 +59,13 @@
             <option value="longer">展开一点</option>
           </select>
         </label>
+        <label class="field" for="rewriteVersions"><span>版本</span>
+          <select id="rewriteVersions" name="rewriteVersions" title="同时生成几个不同改法的版本，每个版本各扣一次积分">
+            <option value="1">1 个</option>
+            <option value="2">2 个</option>
+            <option value="3">3 个</option>
+          </select>
+        </label>
         <label class="field field-grow" for="protect"><span>保护词</span>
           <input id="protect" name="protect" autocomplete="off" placeholder="不希望被改动的词，用顿号或逗号分隔，如 Vue、API">
         </label>
@@ -86,9 +94,15 @@
               <button id="exportBtn" class="text-btn">导出 Word</button>
             </div>
           </div>
+          <div id="versionTabs" class="segmented version-tabs hidden" role="group" aria-label="改写版本"></div>
           <label class="sr-only" for="outputText">改稿</label>
           <textarea id="outputText" name="outputText" placeholder="改写结果会显示在这里" readonly></textarea>
           <div id="diffOutput" class="diff-output hidden" aria-live="polite"></div>
+          <form id="refineForm" class="refine-bar hidden" novalidate>
+            <label class="sr-only" for="refineInput">修改要求</label>
+            <input id="refineInput" name="refineInput" autocomplete="off" maxlength="500" placeholder="对这一版不满意？写下要怎么改，如：第二段再精简、术语别动">
+            <button id="refineBtn" class="ghost-btn" type="submit" title="在当前这一版的基础上按要求再改，按这一版的字数扣积分">按要求再改</button>
+          </form>
         </section>
       </div>
 

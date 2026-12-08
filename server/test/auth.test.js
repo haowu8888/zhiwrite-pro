@@ -171,9 +171,9 @@ test('regular users cannot use admin endpoints or see other users data', async (
 
   const admin = await request(context.rawApp).get('/api/admin/users').set('Cookie', alice.cookie).expect(403);
   assert.equal(admin.body.message, '需要管理员权限');
-  await request(context.rawApp).get(`/api/process/jobs/${job.body.job.id}`)
+  await request(context.rawApp).get(`/api/process/jobs/${job.body.jobs[0].id}`)
     .set('Cookie', alice.cookie).expect(404);
-  await request(context.rawApp).post(`/api/process/history/${job.body.job.id}/retry`)
+  await request(context.rawApp).post(`/api/process/history/${job.body.jobs[0].id}/retry`)
     .set('Cookie', alice.cookie).expect(404);
   const history = await request(context.rawApp).get('/api/process/history').set('Cookie', alice.cookie).expect(200);
   assert.deepEqual(history.body.items, []);

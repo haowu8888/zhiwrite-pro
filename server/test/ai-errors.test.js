@@ -49,12 +49,12 @@ test('invalid asynchronous AI response fails the job and allows a later valid su
   await loginUser(context);
   const created = await request(context.app).post('/api/process/jobs').send({ text: '原文' }).expect(202);
   await context.app.locals.waitForJobs();
-  const failed = await request(context.app).get(`/api/process/jobs/${created.body.job.id}`).expect(200);
+  const failed = await request(context.app).get(`/api/process/jobs/${created.body.jobs[0].id}`).expect(200);
   assert.match(failed.body.job.errorMessage, /AI 返回格式不正确或内容为空/);
   assertUnchargedFailure(context);
 
   rawResponse = JSON.stringify({ choices: [{ message: { content: ' 改写结果\n' } }] });
-  const retried = await request(context.app).post(`/api/process/history/${created.body.job.id}/retry`).expect(202);
+  const retried = await request(context.app).post(`/api/process/history/${created.body.jobs[0].id}/retry`).expect(202);
   await context.app.locals.waitForJobs();
   const completed = await request(context.app).get(`/api/process/jobs/${retried.body.job.id}`).expect(200);
   assert.equal(completed.body.job.status, 'succeeded');

@@ -103,14 +103,19 @@ export function migrate(db) {
     addColumnIfMissing(db, 'process_jobs', 'options_json', 'TEXT');
     addColumnIfMissing(db, 'process_jobs', 'input_preview', 'TEXT');
     addColumnIfMissing(db, 'process_jobs', 'output_preview', 'TEXT');
+    addColumnIfMissing(db, 'process_jobs', 'strategy', 'TEXT');
+    addColumnIfMissing(db, 'process_jobs', 'parent_job_id', 'INTEGER REFERENCES process_jobs(id)');
+    addColumnIfMissing(db, 'process_jobs', 'instruction', 'TEXT');
     migrateRechargeOrders(db);
     addColumnIfMissing(db, 'recharge_orders', 'external_trade_no', 'TEXT');
     addColumnIfMissing(db, 'recharge_orders', 'paid_at', 'TEXT');
     migrateSingleAdmin(db);
     removeDetectionFeature(db);
+    // 多版本改写会同时跑几个任务：每个版本侧重（strategy）各占一个名额，提交时服务层再保证同一用户不会叠加新的一批。
     db.exec(`
-      CREATE UNIQUE INDEX IF NOT EXISTS one_processing_job_per_user
-      ON process_jobs(user_id)
+      DROP INDEX IF EXISTS one_processing_job_per_user;
+      CREATE UNIQUE INDEX IF NOT EXISTS one_processing_job_per_user_strategy
+      ON process_jobs(user_id, strategy)
       WHERE status = 'processing';
       CREATE UNIQUE INDEX IF NOT EXISTS recharge_orders_external_trade_no
       ON recharge_orders(external_trade_no)

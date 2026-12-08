@@ -87,7 +87,7 @@ test('the stream endpoint pushes the partial output, each delta and the final jo
   t.after(() => context.db.close());
   const created = await request(context.app).post('/api/process/jobs').send({ text: '原文内容' }).expect(202);
   await sleep(30);
-  const streamed = request(context.app).get(`/api/process/jobs/${created.body.job.id}/stream`).buffer(true)
+  const streamed = request(context.app).get(`/api/process/jobs/${created.body.jobs[0].id}/stream`).buffer(true)
     .parse((res, callback) => {
       let raw = '';
       res.on('data', (chunk) => { raw += chunk; });
@@ -116,16 +116,16 @@ test('the stream endpoint returns the final job at once and hides other users jo
   t.after(() => context.db.close());
   const created = await request(context.app).post('/api/process/jobs').send({ text: '原文' }).expect(202);
   await context.app.locals.waitForJobs();
-  const response = await request(context.app).get(`/api/process/jobs/${created.body.job.id}/stream`).expect(200);
+  const response = await request(context.app).get(`/api/process/jobs/${created.body.jobs[0].id}/stream`).expect(200);
   assert.match(response.text, /^event: done\ndata: .*"status":"succeeded"/);
   const register = await request(context.rawApp).post('/api/auth/register')
     .send({ email: 'peeker@example.com', password: 'peeker-pass' }).expect(201);
   const cookie = register.headers['set-cookie'][0].split(';')[0];
-  await request(context.rawApp).get(`/api/process/jobs/${created.body.job.id}/stream`).set('Cookie', cookie).expect(404);
+  await request(context.rawApp).get(`/api/process/jobs/${created.body.jobs[0].id}/stream`).set('Cookie', cookie).expect(404);
 });
 
-test('the rewrite prompt targets formulaic machine-like writing patterns', () => {
-  const prompt = buildSystemPrompt({ mode: 'academic', tone: 'formal', length: 'keep', protect: '' });
+test('the business rewrite prompt targets formulaic machine-like writing patterns', () => {
+  const prompt = buildSystemPrompt({ mode: 'business', tone: 'formal', length: 'keep', protect: '' });
   assert.match(prompt, /句子长短要有明显变化/);
   assert.match(prompt, /首先、其次、再次、最后、此外/);
   assert.match(prompt, /具有重要意义/);

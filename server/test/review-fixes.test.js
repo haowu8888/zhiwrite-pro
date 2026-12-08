@@ -67,7 +67,7 @@ test('jobs report protect terms missing from the AI output', async (t) => {
   const created = await request(context.app).post('/api/process/jobs')
     .send({ text: 'Vue 和 API 的原文', protect: 'Vue、API' }).expect(202);
   await context.app.locals.waitForJobs();
-  const job = await request(context.app).get(`/api/process/jobs/${created.body.job.id}`).expect(200);
+  const job = await request(context.app).get(`/api/process/jobs/${created.body.jobs[0].id}`).expect(200);
   assert.equal(job.body.job.status, 'succeeded');
   assert.deepEqual(job.body.job.missingProtectTerms, ['API']);
 });

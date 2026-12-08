@@ -7,7 +7,8 @@ export function createProcessRoutes({ processService }) {
   router.post('/estimate', asyncHandler(async (req, res) => {
     res.json(processService.estimate({
       userId: Number(req.user.sub),
-      text: req.body.text
+      text: req.body.text,
+      versions: req.body.versions
     }));
   }));
 
@@ -23,13 +24,23 @@ export function createProcessRoutes({ processService }) {
   }));
 
   router.post('/jobs', asyncHandler(async (req, res) => {
-    const job = processService.createJob({
+    const jobs = processService.createJobs({
       userId: Number(req.user.sub),
       text: req.body.text,
       protect: req.body.protect,
       mode: req.body.mode,
       tone: req.body.tone,
-      length: req.body.length
+      length: req.body.length,
+      versions: req.body.versions
+    });
+    res.status(202).json({ jobs });
+  }));
+
+  router.post('/jobs/:id/refine', asyncHandler(async (req, res) => {
+    const job = processService.refine({
+      userId: Number(req.user.sub),
+      jobId: Number(req.params.id),
+      instruction: req.body.instruction
     });
     res.status(202).json({ job });
   }));

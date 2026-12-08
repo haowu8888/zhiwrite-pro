@@ -1,30 +1,41 @@
-import { apiRequest, escapeHtml } from './api.js';
+import { apiRequest } from './api.js';
 import { renderDiff } from './diff.js';
-import { jobStatusLabel } from './labels.js';
+import { createProcessHistory } from './process-history.js';
+import { batchStatus, completionMessage, protectWarning, refineStatus, renderVersions } from './process-versions.js';
+import { streamJob } from './process-stream.js';
 import { showError as showErrorToast, toast } from './ui.js';
 
-export { renderDiff } from './diff.js';
-
-const JOB_POLL_MS = 1000;
 const ESTIMATE_DEBOUNCE_MS = 400;
 
 export function createProcessController({ state, auth, points, setStatus }) {
   const nodes = getProcessNodes();
-  const viewState = { lastSource: '', lastResult: '', estimateTimer: null };
-
-  bindProcessEvents({ nodes, state, auth, points, setStatus, viewState });
+  // versions：当前这批改稿的各个版本 { jobId, label, text, job, status, error, drafts }，job 是该版本最近一次成功的任务。
+  const viewState = { lastSource: '', versions: [], active: 0, view: 'result', estimateTimer: null };
+  const reportError = (err) => {
+    setStatus(err.message);
+    showErrorToast(err);
+  };
+  const context = { nodes, state, auth, points, setStatus, viewState, reportError };
+  createProcessHistory({ state, auth, reportError, onRetry: (job) => retryJob(context, job) });
+  bindProcessEvents(context);
 }
 
 function bindProcessEvents(context) {
-  const { nodes, setStatus } = context;
+  const { nodes, reportError } = context;
   nodes.input.addEventListener('input', () => handleInput(context));
-  nodes.startBtn.addEventListener('click', () => start(context).catch((err) => reportError(err, setStatus)));
-  document.getElementById('historyBtn').addEventListener('click', () => openHistory(context).catch((err) => reportError(err, setStatus)));
-  nodes.closeHistoryBtn.addEventListener('click', () => nodes.historyDialog.close());
-  nodes.historyFilterBtn.addEventListener('click', () => renderHistory(context).catch((err) => reportError(err, setStatus)));
-  nodes.viewResultBtn.addEventListener('click', () => showOutputView(nodes, context.viewState, 'result'));
-  nodes.viewDiffBtn.addEventListener('click', () => showOutputView(nodes, context.viewState, 'diff'));
-  nodes.viewSourceBtn.addEventListener('click', () => showOutputView(nodes, context.viewState, 'source'));
+  nodes.versionCount.addEventListener('change', () => scheduleEstimate(context));
+  nodes.startBtn.addEventListener('click', () => start(context).catch(reportError));
+  nodes.refineForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    refine(context).catch(reportError);
+  });
+  nodes.versionTabs.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-version]');
+    if (button) selectVersion(context, Number(button.dataset.version));
+  });
+  for (const [view, button] of Object.entries(nodes.viewButtons)) {
+    button.addEventListener('click', () => showOutputView(context, view));
+  }
 }
 
 function handleInput(context) {
@@ -40,54 +51,142 @@ async function start(context) {
   if (!text) return toast('请先在原稿栏粘贴要改写的文本。');
 
   const payload = buildProcessPayload(nodes, text);
-  await withButtonLoading(nodes.startBtn, '处理中...', async () => {
-    await points.estimate(text);
+  await withBusy(context, { button: nodes.startBtn, label: '处理中...' }, async () => {
+    await points.estimate(text, payload.versions);
     setStatus('任务已提交，正在等待 AI 返回。');
     const data = await apiRequest('/api/process/jobs', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
-    await followJob(context, data.job.id);
+    await followJobs(context, data.jobs);
     await points.refreshBalance();
   });
 }
 
-async function openHistory(context) {
-  const { nodes, state, auth } = context;
-  if (!state.user) return auth.open();
-  nodes.historyDialog.showModal();
-  await renderHistory(context);
-}
-
-async function renderHistory(context) {
-  const { nodes } = context;
-  const query = buildHistoryQuery(nodes);
-  const data = await apiRequest(`/api/process/history?${query.toString()}`);
-  nodes.historyList.innerHTML = data.items.map(renderHistoryItem).join('') || '<p>暂无处理历史</p>';
-  bindHistoryActions(context);
-}
-
-function bindHistoryActions(context) {
-  const { nodes, setStatus } = context;
-  nodes.historyList.querySelectorAll('[data-retry-id]').forEach((button) => {
-    button.onclick = () => retryHistory(context, button.dataset.retryId).catch((err) => reportError(err, setStatus));
-  });
-  nodes.historyList.querySelectorAll('[data-copy-output]').forEach((button) => {
-    button.onclick = () => navigator.clipboard.writeText(button.dataset.copyOutput || '')
-      .then(() => toast('已复制到剪贴板。', { tone: 'success' }))
-      .catch(() => toast('复制失败：浏览器没有授予剪贴板权限。', { tone: 'error' }));
+async function retryJob(context, job) {
+  restoreRetryInput(context, job);
+  context.setStatus('历史任务已重新提交。');
+  await withBusy(context, {}, async () => {
+    await followJobs(context, [job]);
+    await context.points.refreshBalance();
   });
 }
 
-async function retryHistory(context, jobId) {
-  const { setStatus, points } = context;
-  const data = await apiRequest(`/api/process/history/${jobId}/retry`, { method: 'POST' });
-  restoreRetryInput(context, data.job);
-  setStatus('历史任务已重新提交。');
-  await followJob(context, data.job.id);
-  await points.refreshBalance();
-  // 用户可能在等待期间关掉了历史弹窗，只刷新列表，不强行重新弹出。
-  if (context.nodes.historyDialog.open) await renderHistory(context);
+/** 再次改稿：在当前选中的版本上按要求再改，成功后替换该版本；失败时保留原来的版本。 */
+async function refine(context) {
+  const { nodes, viewState, points, setStatus } = context;
+  const version = viewState.versions[viewState.active];
+  if (!version?.job) return toast('先生成一版改稿，再提修改要求。');
+  const instruction = nodes.refineInput.value.trim();
+  if (!instruction) return toast('写一下这次要怎么改，例如：第二段再精简一些。');
+
+  await withBusy(context, { button: nodes.refineBtn, label: '修改中...' }, async () => {
+    const data = await apiRequest(`/api/process/jobs/${version.job.id}/refine`, {
+      method: 'POST',
+      body: JSON.stringify({ instruction })
+    });
+    const previous = { job: version.job, text: version.text, status: version.status };
+    Object.assign(version, { text: '', status: 'processing' });
+    startFollowing(context, refineStatus(viewState, version));
+    try {
+      const job = await followVersion(context, version, data.job.id, refineStatus);
+      Object.assign(version, { job, text: job.output || '', status: 'succeeded', drafts: version.drafts + 1 });
+      nodes.refineInput.value = '';
+      setStatus(`已按要求改好，扣 ${job.pointsCharged} 积分。${protectWarning(job)}`);
+    } catch (err) {
+      Object.assign(version, previous);
+      throw err;
+    } finally {
+      renderVersions(context);
+      showOutputView(context, 'result');
+    }
+    await points.refreshBalance();
+  });
+}
+
+/** 几个版本同时生成、各自边生成边显示；全部失败时恢复上一次完成的结果。 */
+async function followJobs(context, jobs) {
+  const { viewState } = context;
+  const previous = { lastSource: viewState.lastSource, versions: viewState.versions, active: viewState.active };
+  viewState.versions = jobs.map((job) => ({
+    jobId: job.id, label: job.strategyLabel, text: '', job: null, status: 'processing', error: '', drafts: 0
+  }));
+  viewState.active = 0;
+  startFollowing(context, batchStatus(viewState, viewState.versions[0]));
+  const results = await Promise.allSettled(viewState.versions.map((version) => followNewVersion(context, version)));
+  const failures = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
+  if (failures.length === jobs.length) {
+    Object.assign(viewState, previous);
+  } else if (!viewState.versions[viewState.active].job) {
+    viewState.active = viewState.versions.findIndex((version) => version.job);
+  }
+  renderVersions(context);
+  showOutputView(context, 'result');
+  if (failures.length === jobs.length) throw failures[0];
+  context.setStatus(completionMessage(viewState));
+}
+
+async function followNewVersion(context, version) {
+  try {
+    const job = await followVersion(context, version, version.jobId, batchStatus);
+    context.viewState.lastSource = job.inputText;
+    Object.assign(version, { job, text: job.output || '', status: 'succeeded' });
+  } catch (err) {
+    Object.assign(version, { status: 'failed', error: err.message });
+    throw err;
+  } finally {
+    renderVersions(context);
+  }
+}
+
+/** describe(viewState, version) 生成进行中的状态文字。 */
+async function followVersion(context, version, jobId, describe) {
+  const { nodes, viewState, setStatus } = context;
+  const job = await streamJob(jobId, {
+    onText: (text) => {
+      version.text = text;
+      if (viewState.versions[viewState.active] === version && viewState.view === 'result') {
+        nodes.output.value = text;
+        nodes.outputCount.textContent = `${text.length} 字`;
+        nodes.output.scrollTop = nodes.output.scrollHeight;
+      }
+      setStatus(describe(viewState, version));
+    },
+    onPoll: (count) => setStatus(`任务处理中...第 ${count} 次检查`)
+  });
+  if (job.status === 'failed') throw new Error(job.errorMessage || '处理失败');
+  return job;
+}
+
+function startFollowing(context, status) {
+  renderVersions(context);
+  showOutputView(context, 'result');
+  context.setStatus(status);
+}
+
+function selectVersion(context, index) {
+  const { viewState, setStatus } = context;
+  const version = viewState.versions[index];
+  if (!version) return;
+  viewState.active = index;
+  renderVersions(context);
+  showOutputView(context, viewState.view);
+  if (version.status === 'failed') setStatus(`「${version.label}」生成失败：${version.error}`);
+  if (version.job) setStatus(`正在查看「${version.label}」。${protectWarning(version.job)}`);
+}
+
+function showOutputView({ nodes, viewState }, view) {
+  viewState.view = view;
+  for (const [name, button] of Object.entries(nodes.viewButtons)) {
+    button.setAttribute('aria-pressed', String(name === view));
+  }
+  const result = viewState.versions[viewState.active]?.text || '';
+  nodes.output.classList.toggle('hidden', view === 'diff');
+  nodes.diffOutput.classList.toggle('hidden', view !== 'diff');
+  if (view === 'source') nodes.output.value = viewState.lastSource;
+  if (view === 'result') nodes.output.value = result;
+  if (view === 'diff') nodes.diffOutput.innerHTML = renderDiff(viewState.lastSource, result);
+  nodes.outputCount.textContent = `${result.length} 字`;
 }
 
 function restoreRetryInput({ nodes, viewState, points }, job) {
@@ -113,92 +212,8 @@ function restoreRetryInput({ nodes, viewState, points }, job) {
   nodes.inputCount.textContent = `${job.inputText.length} 字`;
 }
 
-/** 边生成边显示；失败时恢复上一次完成的结果。 */
-async function followJob(context, jobId) {
-  try {
-    renderCompletedJob(context, await streamJob(context, jobId));
-  } catch (err) {
-    const { nodes, viewState } = context;
-    showOutputView(nodes, viewState, 'result');
-    nodes.outputCount.textContent = `${viewState.lastResult.length} 字`;
-    throw err;
-  }
-}
-
-function streamJob(context, jobId) {
-  const { nodes, viewState, setStatus } = context;
-  return new Promise((resolve, reject) => {
-    const source = new EventSource(`/api/process/jobs/${jobId}/stream`);
-    let text = '';
-    const render = () => {
-      nodes.output.value = text;
-      nodes.outputCount.textContent = `${text.length} 字`;
-      nodes.output.scrollTop = nodes.output.scrollHeight;
-      setStatus(text ? `正在生成，已输出 ${text.length} 字…` : '已提交，等待 AI 开始输出…');
-    };
-    showOutputView(nodes, viewState, 'result');
-    render();
-    source.addEventListener('snapshot', (event) => {
-      text = JSON.parse(event.data).text;
-      render();
-    });
-    source.addEventListener('delta', (event) => {
-      text += JSON.parse(event.data).text;
-      render();
-    });
-    source.addEventListener('done', (event) => {
-      source.close();
-      resolve(JSON.parse(event.data).job);
-    });
-    // 流式连接意外中断（网络或代理不支持）时改为轮询，最终结果以服务端任务状态为准。
-    source.onerror = () => {
-      source.close();
-      waitForJob(jobId, setStatus).then(resolve, reject);
-    };
-  });
-}
-
-async function waitForJob(jobId, setStatus) {
-  let pollCount = 0;
-  while (true) {
-    pollCount += 1;
-    const data = await apiRequest(`/api/process/jobs/${jobId}`);
-    if (data.job.status !== 'processing') return data.job;
-    setStatus(`任务处理中...第 ${pollCount} 次检查`);
-    await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-  }
-}
-
-function renderCompletedJob(context, job) {
-  const { nodes, setStatus, viewState } = context;
-  if (job.status === 'failed') throw new Error(job.errorMessage || '处理失败');
-  viewState.lastSource = job.inputText;
-  viewState.lastResult = job.output || '';
-  nodes.output.value = viewState.lastResult;
-  nodes.outputCount.textContent = `${viewState.lastResult.length} 字`;
-  nodes.diffOutput.innerHTML = renderDiff(viewState.lastSource, viewState.lastResult);
-  showOutputView(nodes, viewState, 'result');
-  setStatus(`处理完成，已扣 ${job.pointsCharged} 积分。${protectWarning(job)}`);
-}
-
-function protectWarning(job) {
-  const missing = job.missingProtectTerms || [];
-  return missing.length ? `注意：结果中缺少保护词「${missing.join('、')}」，请检查后手动修正。` : '';
-}
-
-function showOutputView(nodes, viewState, view) {
-  const viewButtons = { result: nodes.viewResultBtn, diff: nodes.viewDiffBtn, source: nodes.viewSourceBtn };
-  for (const [name, button] of Object.entries(viewButtons)) {
-    button.setAttribute('aria-pressed', String(name === view));
-  }
-  nodes.output.classList.toggle('hidden', view === 'diff');
-  nodes.diffOutput.classList.toggle('hidden', view !== 'diff');
-  if (view === 'source') nodes.output.value = viewState.lastSource;
-  if (view === 'result') nodes.output.value = viewState.lastResult;
-}
-
 function scheduleEstimate(context) {
-  const { nodes, state, points, viewState, setStatus } = context;
+  const { nodes, state, points, viewState, reportError } = context;
   clearTimeout(viewState.estimateTimer);
   points.invalidateEstimate();
   if (!state.user) return;
@@ -208,13 +223,23 @@ function scheduleEstimate(context) {
     return;
   }
   viewState.estimateTimer = setTimeout(() => {
-    points.estimate(text).catch((err) => reportError(err, setStatus));
+    points.estimate(text, Number(nodes.versionCount.value)).catch(reportError);
   }, ESTIMATE_DEBOUNCE_MS);
 }
 
-function reportError(err, setStatus) {
-  setStatus(err.message);
-  showErrorToast(err);
+/** 有任务在跑时禁止再提交或再次改稿；button 是本次点的按钮，显示 label。 */
+async function withBusy({ nodes }, { button, label }, action) {
+  const original = button?.textContent;
+  nodes.startBtn.disabled = true;
+  nodes.refineBtn.disabled = true;
+  if (button) button.textContent = label;
+  try {
+    await action();
+  } finally {
+    nodes.startBtn.disabled = false;
+    nodes.refineBtn.disabled = false;
+    if (button) button.textContent = original;
+  }
 }
 
 function getProcessNodes() {
@@ -226,18 +251,19 @@ function getProcessNodes() {
     rewriteMode: document.getElementById('rewriteMode'),
     rewriteTone: document.getElementById('rewriteTone'),
     rewriteLength: document.getElementById('rewriteLength'),
-    historyKeyword: document.getElementById('historyKeyword'),
-    historyStatus: document.getElementById('historyStatus'),
+    versionCount: document.getElementById('rewriteVersions'),
+    versionTabs: document.getElementById('versionTabs'),
+    refineForm: document.getElementById('refineForm'),
+    refineInput: document.getElementById('refineInput'),
+    refineBtn: document.getElementById('refineBtn'),
     inputCount: document.getElementById('inputCount'),
     outputCount: document.getElementById('outputCount'),
     startBtn: document.getElementById('startBtn'),
-    historyDialog: document.getElementById('historyDialog'),
-    historyList: document.getElementById('processHistory'),
-    closeHistoryBtn: document.getElementById('closeHistoryBtn'),
-    historyFilterBtn: document.getElementById('historyFilterBtn'),
-    viewResultBtn: document.getElementById('viewResultBtn'),
-    viewDiffBtn: document.getElementById('viewDiffBtn'),
-    viewSourceBtn: document.getElementById('viewSourceBtn')
+    viewButtons: {
+      result: document.getElementById('viewResultBtn'),
+      diff: document.getElementById('viewDiffBtn'),
+      source: document.getElementById('viewSourceBtn')
+    }
   };
 }
 
@@ -247,39 +273,7 @@ function buildProcessPayload(nodes, text) {
     protect: nodes.protect.value.trim(),
     mode: nodes.rewriteMode.value,
     tone: nodes.rewriteTone.value,
-    length: nodes.rewriteLength.value
+    length: nodes.rewriteLength.value,
+    versions: Number(nodes.versionCount.value)
   };
-}
-
-function buildHistoryQuery(nodes) {
-  const query = new URLSearchParams();
-  if (nodes.historyKeyword.value.trim()) query.set('keyword', nodes.historyKeyword.value.trim());
-  if (nodes.historyStatus.value) query.set('status', nodes.historyStatus.value);
-  return query;
-}
-
-function renderHistoryItem(item) {
-  const output = item.output || item.outputPreview || '';
-  return `<article class="order-card">
-    <strong>${escapeHtml(jobStatusLabel(item.status))}，${item.inputChars} 字，扣 ${item.chargedPoints} 积分</strong>
-    <p>输入：${escapeHtml(item.inputPreview || '')}</p>
-    <p>输出：${escapeHtml(item.outputPreview || '')}</p>
-    ${item.errorMessage ? `<p class="danger">${escapeHtml(item.errorMessage)}</p>` : ''}
-    <div class="button-row">
-      <button class="ghost-btn" data-retry-id="${item.id}">重新处理</button>
-      <button class="ghost-btn" data-copy-output="${escapeHtml(output)}">复制结果</button>
-    </div>
-  </article>`;
-}
-
-async function withButtonLoading(button, label, action) {
-  const original = button.textContent;
-  button.disabled = true;
-  button.textContent = label;
-  try {
-    await action();
-  } finally {
-    button.disabled = false;
-    button.textContent = original;
-  }
 }

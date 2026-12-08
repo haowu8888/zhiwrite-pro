@@ -1,16 +1,21 @@
-import { badRequest, conflict, notFound } from '../../shared/errors.js';
+import { badRequest, notFound } from '../../shared/errors.js';
 import { runTransaction } from '../../db/transaction.js';
-import { buildRewriteMessages, REWRITE_TEMPERATURE } from './rewrite.prompts.js';
+import { buildRewriteMessages, REWRITE_STRATEGIES, REWRITE_TEMPERATURE, strategyLabel } from './rewrite.prompts.js';
 import { createLiveOutputs } from './live-output.js';
 import { findMissingProtectTerms } from './protect-terms.js';
+import {
+  completeProcessingJob, ensureNoProcessingJob, failJob, insertProcessingJob,
+  listJobs, selectJob, selectJobOwner
+} from './process.repository.js';
 import { pointsForChars } from '../points/pricing.js';
 import { consoleLogger, logError, redactLogText } from '../../shared/logger.js';
 
 const REWRITE_MODES = new Set(['academic', 'business', 'plain']);
 const REWRITE_TONES = new Set(['formal', 'natural', 'concise']);
 const LENGTH_MODES = new Set(['keep', 'shorter', 'longer']);
-const PREVIEW_CHARS = 160;
-const HISTORY_LIMIT = 50;
+const DEFAULT_STRATEGY = REWRITE_STRATEGIES[0].key;
+const MAX_VERSIONS = REWRITE_STRATEGIES.length;
+const MAX_INSTRUCTION_CHARS = 500;
 
 export function estimatePoints(text) {
   const chars = String(text || '').trim().length;
@@ -28,79 +33,130 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
   const live = createLiveOutputs();
   const sensitiveValues = () => aiSettings.sensitiveValues();
 
-  return {
-    estimate({ userId, text }) {
+  const service = {
+    /** 多版本时每个版本各按字数扣一次积分，pointsRequired 是全部版本的合计。 */
+    estimate({ userId, text, versions }) {
       const result = estimatePoints(text);
+      const count = normalizeVersions(versions);
       return {
-        ...result,
+        chars: result.chars,
+        versions: count,
+        pointsRequired: result.pointsRequired * count,
         balance: pointsService.getBalance(userId)
       };
     },
 
     async process(input) {
-      const { userId } = input;
       const text = String(input.text || '').trim();
-      const estimate = this.estimate({ userId, text });
-      const options = normalizeRewriteOptions(input);
-      if (estimate.balance < estimate.pointsRequired) {
-        throw badRequest('积分余额不足');
-      }
-      const settings = aiSettings.requireSettings();
-
-      const job = createProcessingJob({ db, userId, text, estimate, options });
-
-      const output = await trackJob({ jobId: job.lastInsertRowid, text, options, estimate, settings });
-      return buildProcessResult({ userId, output, estimate });
+      const [started] = startJobs({
+        userId: input.userId, text, chars: estimatePoints(text).chars,
+        options: normalizeRewriteOptions(input), entries: [{ strategy: DEFAULT_STRATEGY }]
+      });
+      const output = await started.task;
+      return {
+        output,
+        chars: started.chars,
+        pointsCharged: started.points,
+        balance: pointsService.getBalance(input.userId)
+      };
     },
 
-    createJob(input) {
-      const { userId } = input;
+    /** 提交改写：versions 个版本同时生成，每个版本用不同的改写侧重。 */
+    createJobs(input) {
       const text = String(input.text || '').trim();
-      const estimate = this.estimate({ userId, text });
-      const options = normalizeRewriteOptions(input);
-      if (estimate.balance < estimate.pointsRequired) {
-        throw badRequest('积分余额不足');
+      const strategies = REWRITE_STRATEGIES.slice(0, normalizeVersions(input.versions));
+      const started = startJobs({
+        userId: input.userId, text, chars: estimatePoints(text).chars,
+        options: normalizeRewriteOptions(input),
+        entries: strategies.map(({ key }) => ({ strategy: key }))
+      });
+      return started.map(({ jobId }) => service.getJob({ userId: input.userId, jobId }));
+    },
+
+    /** 再次改稿：以某个成功版本为基础，按用户的修改要求再改一遍；按上一版的字数扣积分。 */
+    refine({ userId, jobId, instruction }) {
+      const parent = requireJob(userId, jobId);
+      if (parent.status !== 'succeeded' || !parent.output) {
+        throw badRequest('只有处理成功的改稿才能再次修改');
       }
-      const settings = aiSettings.requireSettings();
-      const job = createProcessingJob({ db, userId, text, estimate, options });
-      trackJob({ jobId: job.lastInsertRowid, text, options, estimate, settings });
-      return this.getJob({ userId, jobId: Number(job.lastInsertRowid) });
+      if (!parent.inputText) {
+        throw badRequest('历史记录缺少原文，不能再次修改');
+      }
+      const [started] = startJobs({
+        userId, text: parent.inputText, chars: estimatePoints(parent.output).chars,
+        options: normalizeRewriteOptions(parseOptions(parent.optionsJson)),
+        entries: [{
+          strategy: parent.strategy || DEFAULT_STRATEGY,
+          parentJobId: parent.id,
+          instruction: normalizeInstruction(instruction),
+          previousOutput: parent.output
+        }]
+      });
+      return service.getJob({ userId, jobId: started.jobId });
     },
 
     getJob({ userId, jobId }) {
-      const job = selectJob(db, userId, jobId);
-      if (!job) {
-        throw notFound('处理任务不存在');
-      }
-      return withProtectCheck(job);
+      return describeJob(requireJob(userId, jobId));
     },
 
     retryHistory({ userId, jobId }) {
-      const job = selectJob(db, userId, jobId);
-      if (!job) {
-        throw notFound('处理任务不存在');
+      const job = requireJob(userId, jobId);
+      if (job.parentJobId) {
+        return service.refine({ userId, jobId: job.parentJobId, instruction: job.instruction });
       }
       if (!job.inputText) {
         throw badRequest('历史记录缺少原文，不能重新处理');
       }
-      const options = parseOptions(job.optionsJson);
-      return this.createJob({ userId, text: job.inputText, ...options });
+      const [started] = startJobs({
+        userId, text: job.inputText, chars: estimatePoints(job.inputText).chars,
+        options: normalizeRewriteOptions(parseOptions(job.optionsJson)),
+        entries: [{ strategy: job.strategy || DEFAULT_STRATEGY }]
+      });
+      return service.getJob({ userId, jobId: started.jobId });
     },
 
     /** 订阅生成中的输出；任务已结束时 live 为 null，调用方直接用 job 的最终状态。 */
     subscribe({ userId, jobId }, listener) {
-      const job = this.getJob({ userId, jobId });
+      const job = service.getJob({ userId, jobId });
       return { job, live: job.status === 'processing' ? live.subscribe(jobId, listener) : null };
     },
 
     listHistory(userId, filters = {}) {
-      return listJobs(db, userId, filters);
+      return listJobs(db, userId, filters).map((item) => ({ ...item, strategyLabel: strategyLabel(item.strategy) }));
     },
 
     async waitForIdle() {
       await Promise.allSettled([...pendingJobs]);
     }
   };
+  return service;
+
+  function requireJob(userId, jobId) {
+    const job = selectJob(db, userId, jobId);
+    if (!job) {
+      throw notFound('处理任务不存在');
+    }
+    return job;
+  }
+
+  /** 同一批任务（多个版本）一起检查余额、一起入库，然后各自调用 AI；每个版本成功后单独扣积分。 */
+  function startJobs({ userId, text, chars, options, entries }) {
+    const points = pointsForChars(chars);
+    if (pointsService.getBalance(userId) < points * entries.length) {
+      throw badRequest('积分余额不足');
+    }
+    const settings = aiSettings.requireSettings();
+    const jobIds = runTransaction(db, () => {
+      ensureNoProcessingJob(db, userId);
+      return entries.map((entry) => insertProcessingJob(db, { userId, text, chars, options, ...entry }));
+    });
+    return jobIds.map((jobId, index) => ({
+      jobId,
+      chars,
+      points,
+      task: trackJob({ jobId, text, chars, points, options, settings, ...entries[index] })
+    }));
+  }
 
   function trackJob(input) {
     const task = executeJob(input);
@@ -108,20 +164,19 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
     task.then(() => pendingJobs.delete(task), (err) => {
       pendingJobs.delete(task);
       logError({ logger, err, event: 'process_job_failed', sensitiveValues,
-        context: { jobId: Number(input.jobId) } });
+        context: { jobId: input.jobId } });
     });
     return task;
   }
 
   async function executeJob(input) {
-    const jobId = Number(input.jobId);
+    const { jobId } = input;
     live.start(jobId);
     try {
-      return await completeJob({ ...input, jobId });
+      return await completeJob(input);
     } catch (err) {
       try {
-        failJob({ db, jobId: input.jobId,
-          errorMessage: redactLogText(err.message, sensitiveValues) });
+        failJob(db, { jobId, errorMessage: redactLogText(err.message, sensitiveValues) });
       } catch (writeError) {
         throw new AggregateError([err, writeError], '处理失败且无法保存任务失败状态');
       }
@@ -131,39 +186,28 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
     }
   }
 
-  async function completeJob({ jobId, text, options, estimate, settings }) {
-    const output = await callChat(settings, buildRewriteMessages({ text, options }), {
+  async function completeJob({ jobId, text, chars, points, options, settings, strategy, instruction, previousOutput }) {
+    const refine = previousOutput ? { previousOutput, instruction } : undefined;
+    const output = await callChat(settings, buildRewriteMessages({ text, options, strategy, refine }), {
       temperature: REWRITE_TEMPERATURE,
       onDelta: (delta) => live.append(jobId, delta)
     });
     runTransaction(db, () => {
       pointsService.consumePoints({
         userId: selectJobOwner(db, jobId),
-        points: estimate.pointsRequired,
+        points,
         relatedId: String(jobId),
-        note: `处理 ${estimate.chars} 字`
+        note: ledgerNote({ chars, strategy, refine })
       });
-      const updated = db.prepare(`
-        UPDATE process_jobs
-        SET charged_points = ?, output_preview = ?, output_text = ?,
-          status = 'succeeded', completed_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND status = 'processing'
-      `).run(estimate.pointsRequired, previewText(output), output, jobId);
-      if (Number(updated.changes) !== 1) {
-        throw conflict('处理任务状态已改变，请刷新历史记录', 'PROCESS_STATE_CHANGED');
-      }
+      completeProcessingJob(db, { jobId, points, output });
     });
     return output;
   }
+}
 
-  function buildProcessResult({ userId, output, estimate }) {
-    return {
-      output,
-      chars: estimate.chars,
-      pointsCharged: estimate.pointsRequired,
-      balance: pointsService.getBalance(userId)
-    };
-  }
+function ledgerNote({ chars, strategy, refine }) {
+  if (refine) return `再次改稿 ${chars} 字`;
+  return strategy === DEFAULT_STRATEGY ? `处理 ${chars} 字` : `处理 ${chars} 字（${strategyLabel(strategy)}）`;
 }
 
 function normalizeRewriteOptions(input) {
@@ -179,92 +223,42 @@ function normalizeRewriteOptions(input) {
   return options;
 }
 
+function normalizeVersions(raw) {
+  if (raw === undefined || raw === null || raw === '') return 1;
+  const count = Number(raw);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_VERSIONS) {
+    throw badRequest(`版本数只能是 1 到 ${MAX_VERSIONS}`);
+  }
+  return count;
+}
+
+function normalizeInstruction(raw) {
+  const instruction = String(raw || '').trim();
+  if (!instruction) {
+    throw badRequest('请填写这次要怎么改');
+  }
+  if (instruction.length > MAX_INSTRUCTION_CHARS) {
+    throw badRequest(`修改要求最多 ${MAX_INSTRUCTION_CHARS} 字`);
+  }
+  return instruction;
+}
+
 function ensureAllowed(allowed, value, message) {
   if (!allowed.has(value)) {
     throw badRequest(message);
   }
 }
 
-function createProcessingJob({ db, userId, text, estimate, options }) {
-  try {
-    return db.prepare(`
-      INSERT INTO process_jobs
-        (user_id, input_chars, input_preview, input_text, options_json, status)
-      VALUES (?, ?, ?, ?, ?, 'processing')
-    `).run(
-      userId,
-      estimate.chars,
-      previewText(text),
-      text,
-      JSON.stringify(options)
-    );
-  } catch (err) {
-    if (String(err.message).includes('UNIQUE')) {
-      throw conflict('已有文本正在处理，请完成后再提交');
-    }
-    throw err;
-  }
-}
-
-function failJob({ db, jobId, errorMessage }) {
-  db.prepare(`
-    UPDATE process_jobs
-    SET status = 'failed', error_message = ?, completed_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND status = 'processing'
-  `).run(errorMessage, jobId);
-}
-
-function selectJob(db, userId, jobId) {
-  return db.prepare(`
-    SELECT id, input_chars AS inputChars, charged_points AS pointsCharged,
-      charged_points AS chargedPoints, input_preview AS inputPreview,
-      input_text AS inputText, output_preview AS outputPreview,
-      output_text AS output, options_json AS optionsJson, status,
-      error_message AS errorMessage, created_at AS createdAt,
-      completed_at AS completedAt
-    FROM process_jobs
-    WHERE id = ? AND user_id = ?
-  `).get(jobId, userId);
-}
-
-function selectJobOwner(db, jobId) {
-  return db.prepare('SELECT user_id AS userId FROM process_jobs WHERE id = ?').get(jobId).userId;
-}
-
-function listJobs(db, userId, filters) {
-  const conditions = ['user_id = ?'];
-  const params = [userId];
-  if (filters.status) {
-    conditions.push('status = ?');
-    params.push(String(filters.status));
-  }
-  if (filters.keyword) {
-    conditions.push('(input_preview LIKE ? OR output_preview LIKE ? OR output_text LIKE ?)');
-    const keyword = `%${String(filters.keyword).trim()}%`;
-    params.push(keyword, keyword, keyword);
-  }
-  return db.prepare(`
-    SELECT id, input_chars AS inputChars, charged_points AS chargedPoints,
-      input_preview AS inputPreview, output_preview AS outputPreview,
-      output_text AS output, status, error_message AS errorMessage,
-      created_at AS createdAt, completed_at AS completedAt
-    FROM process_jobs
-    WHERE ${conditions.join(' AND ')}
-    ORDER BY id DESC
-    LIMIT ?
-  `).all(...params, HISTORY_LIMIT);
-}
-
-function withProtectCheck(job) {
+function describeJob(job) {
   const options = parseOptions(job.optionsJson);
-  return { ...job, missingProtectTerms: findMissingProtectTerms(options.protect, job.output) };
+  return {
+    ...job,
+    strategyLabel: strategyLabel(job.strategy),
+    missingProtectTerms: findMissingProtectTerms(options.protect, job.output)
+  };
 }
 
 function parseOptions(raw) {
   if (!raw) return {};
   return JSON.parse(raw);
-}
-
-function previewText(text) {
-  return String(text || '').replace(/\s+/g, ' ').trim().slice(0, PREVIEW_CHARS);
 }

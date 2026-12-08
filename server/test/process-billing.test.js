@@ -100,10 +100,10 @@ test('async process job returns status and final output', async () => {
     .send({ text: '异步原文', mode: 'academic', tone: 'formal', length: 'keep' })
     .expect(202);
 
-  assert.equal(created.body.job.status, 'processing');
-  assert.equal(Number.isInteger(created.body.job.id), true);
+  assert.equal(created.body.jobs[0].status, 'processing');
+  assert.equal(Number.isInteger(created.body.jobs[0].id), true);
 
-  const completed = await waitForJob(context, created.body.job.id);
+  const completed = await waitForJob(context, created.body.jobs[0].id);
   assert.equal(completed.status, 'succeeded');
   assert.equal(completed.output, '异步改写结果');
   assert.equal(completed.pointsCharged, 1);
