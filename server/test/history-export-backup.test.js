@@ -84,6 +84,21 @@ test('admin can export recharge orders as csv', async () => {
   context.db.close();
 });
 
+test('csv exports show times in the configured time zone', async () => {
+  const context = createTestApp();
+  await loginUser(context);
+  // CURRENT_TIMESTAMP 是 UTC，上海时区 +8 小时；ISO 字符串同样换算。
+  context.db.prepare("UPDATE users SET created_at = '2026-12-09 06:30:00'").run();
+  context.db.prepare("UPDATE point_ledger SET created_at = '2026-12-09T17:05:09.000Z'").run();
+
+  const users = await request(context.app).get('/api/admin/exports/users.csv').expect(200);
+  assert.match(users.text, /,2026-12-09 14:30:00$/m);
+  assert.doesNotMatch(users.text, /06:30:00/);
+  const ledger = await request(context.app).get('/api/admin/exports/point-ledger.csv').expect(200);
+  assert.match(ledger.text, /,2026-12-10 01:05:09$/m);
+  context.db.close();
+});
+
 test('backup pruning removes directories older than retention days', () => {
   const root = mkdtempSync(join(tmpdir(), 'zw-backup-'));
   const oldDir = join(root, 'old');

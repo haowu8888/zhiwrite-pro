@@ -88,6 +88,7 @@ UPLOAD_DIR=./data/uploads
 BACKUP_DIR=./backups
 BACKUP_RETENTION_DAYS=30
 TRUST_PROXY=0
+EXPORT_TIME_ZONE=Asia/Shanghai
 ```
 
 不需要 `JWT_SECRET` 或 `SMTP_*` 配置。`APP_ORIGIN` 是 `https://` 时，会话 Cookie 自动带 `Secure`。
@@ -95,6 +96,8 @@ TRUST_PROXY=0
 `HOST` 默认是 `127.0.0.1`，不会监听局域网或公网网卡；对外提供服务时用反向代理转发到本机端口，并把 `APP_ORIGIN` 设为对外域名。来源校验允许相同协议、端口的回环地址别名，并拒绝未配置的请求主机。
 
 `TRUST_PROXY`：前面有几层反向代理就填几（默认 `0`）。限流按客户端 IP 计数，经过反向代理却不设置时，所有用户会共用代理 IP 的限流额度。
+
+`EXPORT_TIME_ZONE`：后台导出 CSV（订单、用户、积分流水）里 `createdAt` 的时区，IANA 时区名，默认 `Asia/Shanghai`，格式 `2026-12-09 14:30:00`。库里存的是 UTC；后台页面上的时间按浏览器所在时区显示。填错时启动失败。
 
 ## 写论文
 

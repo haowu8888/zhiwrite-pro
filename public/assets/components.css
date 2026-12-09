@@ -280,6 +280,8 @@ a.primary-btn {
 
 .data-table th { color: var(--quiet); font-size: 13px; font-weight: 400; background: var(--paper-tint); }
 .data-table .button-row { gap: 4px; }
+.data-table .time-cell { white-space: nowrap; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.order-card .card-time { color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
 .data-table a { color: var(--brand); }
 :is(.dialog, .admin-main) .data-table button { min-height: 30px; padding: 0 10px; font-size: 13px; }
 

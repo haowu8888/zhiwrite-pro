@@ -48,6 +48,20 @@ export function formatMoney(cents) {
   return (cents / 100).toFixed(2).replace(/\.?0+$/, '');
 }
 
+// 库里有两种时间：SQLite CURRENT_TIMESTAMP（"2026-12-09 06:30:00"，UTC 不带时区）和 toISOString()。
+// 统一按 UTC 解析，显示成浏览器本地时间「2026-12-09 14:30」；空值显示 —，解析不了原样显示。
+const SQLITE_UTC_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/;
+
+export function formatDateTime(value) {
+  if (!value) return '—';
+  const text = String(value);
+  const date = new Date(SQLITE_UTC_PATTERN.test(text) ? `${text.replace(' ', 'T')}Z` : text);
+  if (Number.isNaN(date.getTime())) return text;
+  const pad = (number) => String(number).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function buildWordHtml(text) {
   return buildWordDocument({ title: '改写结果', blocks: [{ text }], showTitle: false });
 }

@@ -1,9 +1,13 @@
 import { Router } from 'express';
 import { asyncHandler } from '../../shared/http.js';
 import { toCsv } from '../../shared/csv.js';
+import { formatZonedDateTime } from '../../shared/time.js';
 
-export function createAdminRoutes({ adminService }) {
+export function createAdminRoutes({ adminService, config }) {
+  if (!config?.exportTimeZone) throw new Error('缺少 config.exportTimeZone，无法导出 CSV 时间');
   const router = Router();
+  // 导出给运营看，时间换成 EXPORT_TIME_ZONE 的本地时间。
+  const createdAt = { key: 'createdAt', format: (value) => formatZonedDateTime(value, config.exportTimeZone) };
 
   router.get('/recharge-orders', (req, res) => {
     res.json(adminService.pageRechargeOrders(req.query));
@@ -35,7 +39,7 @@ export function createAdminRoutes({ adminService }) {
       { key: 'paymentMethod' },
       { key: 'externalTradeNo' },
       { key: 'status' },
-      { key: 'createdAt' }
+      createdAt
     ]));
   });
 
@@ -45,7 +49,7 @@ export function createAdminRoutes({ adminService }) {
       { key: 'email' },
       { key: 'role' },
       { key: 'pointsBalance' },
-      { key: 'createdAt' }
+      createdAt
     ]));
   });
 
@@ -57,7 +61,7 @@ export function createAdminRoutes({ adminService }) {
       { key: 'points' },
       { key: 'balanceAfter' },
       { key: 'note' },
-      { key: 'createdAt' }
+      createdAt
     ]));
   });
 

@@ -147,7 +147,7 @@ async function loadOrders(state) {
   const data = await apiRequest(`/api/admin/recharge-orders?${query.toString()}`);
   state.rows.orders = new Map(data.orders.map((order) => [String(order.id), order]));
   state.elements.list.innerHTML = renderTable({
-    headers: ['订单号', '账户', '金额', '方式', '状态', '交易号'],
+    headers: ['订单号', '账户', '金额', '方式', '状态', '交易号', '下单时间', '支付时间'],
     rows: data.orders.map(renderOrder)
   }, '暂无充值订单');
   updatePageControls(state.elements, 'orders', data.meta);
@@ -160,7 +160,7 @@ async function loadUsers(state) {
   const data = await apiRequest(`/api/admin/users?${query.toString()}`);
   state.rows.users = new Map(data.users.map((user) => [String(user.id), user]));
   state.elements.usersList.innerHTML = renderTable({
-    headers: ['账户', '角色', '余额', '操作'],
+    headers: ['账户', '角色', '余额', '注册时间', '操作'],
     rows: data.users.map(renderUser)
   }, '暂无用户');
   updatePageControls(state.elements, 'users', data.meta);
@@ -172,7 +172,7 @@ async function loadLedger(state) {
   addPaginationQuery(query, state.pages.ledger);
   const data = await apiRequest(`/api/admin/point-ledger?${query.toString()}`);
   state.elements.ledgerList.innerHTML = renderTable({
-    headers: ['账户', '类型', '积分', '余额', '备注'],
+    headers: ['时间', '账户', '类型', '积分', '余额', '备注'],
     rows: data.items.map(renderLedger)
   }, '暂无流水');
   updatePageControls(state.elements, 'ledger', data.meta);

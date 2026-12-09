@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { assertTimeZone } from '../shared/time.js';
 
 dotenv.config();
 
@@ -11,6 +12,7 @@ const LISTEN_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '0.0.0.0', '::'])
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 3000;
 const MAX_PROXY_HOPS = 10;
+const DEFAULT_EXPORT_TIME_ZONE = 'Asia/Shanghai';
 
 export function loadEnv() {
   return loadEnvFrom(process.env);
@@ -31,6 +33,8 @@ export function loadEnvFrom(source) {
   }
   validateUrl('APP_ORIGIN', appOrigin);
   validateNumber('TRUST_PROXY', source.TRUST_PROXY || '0', 0, MAX_PROXY_HOPS);
+  const exportTimeZone = source.EXPORT_TIME_ZONE || DEFAULT_EXPORT_TIME_ZONE;
+  validateTimeZone('EXPORT_TIME_ZONE', exportTimeZone);
 
   return {
     host,
@@ -38,7 +42,8 @@ export function loadEnvFrom(source) {
     appOrigin: new URL(appOrigin).origin,
     databasePath: source.DATABASE_PATH,
     uploadDir: source.UPLOAD_DIR,
-    trustProxy: Number(source.TRUST_PROXY || 0)
+    trustProxy: Number(source.TRUST_PROXY || 0),
+    exportTimeZone
   };
 }
 
@@ -53,6 +58,14 @@ function validateUrl(name, value) {
     }
   } catch {
     throw new Error(`${name} 必须是有效 HTTP(S) URL，APP_ORIGIN 不得包含路径或查询参数`);
+  }
+}
+
+function validateTimeZone(name, value) {
+  try {
+    assertTimeZone(value);
+  } catch {
+    throw new Error(`${name} 必须是有效的 IANA 时区名，例如 Asia/Shanghai`);
   }
 }
 

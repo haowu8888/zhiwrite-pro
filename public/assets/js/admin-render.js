@@ -1,4 +1,4 @@
-import { escapeHtml, formatMoney } from './api.js';
+import { escapeHtml, formatDateTime, formatMoney } from './api.js';
 import {
   auditActionLabel,
   ledgerTypeLabel,
@@ -15,6 +15,8 @@ export function renderOrder(order) {
     <td>${escapeHtml(paymentMethodLabel(order.paymentMethod))}</td>
     <td>${escapeHtml(orderStatusLabel(order.status))}</td>
     <td>${escapeHtml(order.externalTradeNo || '—')}</td>
+    ${renderTimeCell(order.createdAt)}
+    ${renderTimeCell(order.paidAt)}
   </tr>`;
 }
 
@@ -23,6 +25,7 @@ export function renderUser(user) {
     <td>${escapeHtml(user.email)}</td>
     <td>${escapeHtml(roleLabel(user.role))}</td>
     <td>${user.pointsBalance} 积分</td>
+    ${renderTimeCell(user.createdAt)}
     <td><div class="button-row">
       <button class="ghost-btn" data-action="adjust" data-id="${user.id}">调账</button>
       <button class="ghost-btn" data-action="reset-password" data-id="${user.id}">重置密码</button>
@@ -32,12 +35,17 @@ export function renderUser(user) {
 
 export function renderLedger(item) {
   return `<tr>
+    ${renderTimeCell(item.createdAt)}
     <td>${escapeHtml(item.email)}</td>
     <td>${escapeHtml(ledgerTypeLabel(item.type))}</td>
     <td>${item.points}</td>
     <td>${item.balanceAfter}</td>
     <td>${escapeHtml(item.note || '')}</td>
   </tr>`;
+}
+
+export function renderTimeCell(value) {
+  return `<td class="time-cell">${escapeHtml(formatDateTime(value))}</td>`;
 }
 
 export function renderTable({ headers, rows }, emptyText) {
@@ -49,6 +57,7 @@ export function renderTable({ headers, rows }, emptyText) {
 export function renderAudit(item) {
   return `<article class="order-card">
     <strong>${escapeHtml(item.adminEmail)} · ${escapeHtml(auditActionLabel(item.action))}</strong>
+    <time class="card-time" datetime="${escapeHtml(item.createdAt)}">${escapeHtml(formatDateTime(item.createdAt))}</time>
     <p>${escapeHtml(item.targetType)} #${escapeHtml(item.targetId)}</p>
     <p>${escapeHtml(item.detailJson)}</p>
   </article>`;

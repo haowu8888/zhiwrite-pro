@@ -1,7 +1,7 @@
 export function toCsv(rows, columns) {
   const header = columns.map((column) => column.key).join(',');
   const body = rows.map((row) => columns
-    .map((column) => escapeCell(row[column.key]))
+    .map((column) => escapeCell(column.format ? column.format(row[column.key]) : row[column.key]))
     .join(','));
   return [header, ...body].join('\n');
 }

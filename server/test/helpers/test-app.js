@@ -88,6 +88,7 @@ export function createTestApp(overrides = {}) {
   const config = {
     appOrigin: 'http://127.0.0.1',
     uploadDir: join(root, 'uploads'),
+    exportTimeZone: 'Asia/Shanghai',
     ...(overrides.config || {})
   };
   const aiFetch = overrides.aiFetch || (async () => ({

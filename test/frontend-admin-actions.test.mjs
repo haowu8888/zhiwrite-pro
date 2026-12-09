@@ -156,3 +156,18 @@ test('non-admin visitors opening #admin stay on the rewrite page',
     await expect(page.locator('#adminView')).toBeHidden();
     await expect(page.locator('#rewriteView')).toBeVisible();
   });
+
+test('admin lists show times in the browser time zone',
+  { timeout: TEST_TIMEOUT_MS }, async (t) => {
+    const { page, db } = await openAdmin(t);
+    // 库里 CURRENT_TIMESTAMP 是 UTC，上海时区应显示 +8 小时。
+    db.prepare("UPDATE point_ledger SET created_at = '2026-12-09 06:30:00'").run();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Shanghai' });
+    await page.locator('#adminTabLedger').click();
+    await expect(page.locator('#adminLedger thead th').first()).toHaveText('时间');
+    await expect(page.locator('#adminLedger tbody tr').first().locator('td').first())
+      .toHaveText('2026-12-09 14:30');
+    await page.locator('#adminTabUsers').click();
+    await expect(page.locator('#adminUsers thead')).toContainText('注册时间');
+  });

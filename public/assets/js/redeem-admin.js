@@ -1,5 +1,5 @@
 import { apiRequest, escapeHtml, formatMoney, saveBlob } from './api.js';
-import { renderTable } from './admin-render.js';
+import { renderTable, renderTimeCell } from './admin-render.js';
 import { redeemStatusLabel } from './labels.js';
 import { renderState, requireNodes, runBusy, showResult } from './settings-form.js';
 import { openActionDialog, showError, toast } from './ui.js';
@@ -151,7 +151,7 @@ async function loadCodes(view) {
   const data = await apiRequest(`${ENDPOINT}/codes?${query.toString()}`);
   view.rows = new Map(data.codes.map((item) => [String(item.id), item]));
   nodes.list.innerHTML = renderTable({
-    headers: ['尾号', '积分', '批次', '状态', '兑换账户', '操作'],
+    headers: ['尾号', '积分', '批次', '状态', '兑换账户', '生成时间', '兑换时间', '操作'],
     rows: data.codes.map(renderCodeRow)
   }, '暂无兑换码');
   updatePageControls(nodes, data.meta);
@@ -169,6 +169,8 @@ function renderCodeRow(item) {
     <td>${batch}</td>
     <td>${escapeHtml(redeemStatusLabel(item.status))}</td>
     <td>${escapeHtml(item.redeemedEmail || '—')}</td>
+    ${renderTimeCell(item.createdAt)}
+    ${renderTimeCell(item.redeemedAt)}
     <td>${action}</td>
   </tr>`;
 }

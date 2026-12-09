@@ -16,6 +16,12 @@ test('valid environment is parsed into typed config', () => {
   assert.equal(config.host, '127.0.0.1');
   assert.equal(config.appOrigin, 'https://example.com');
   assert.equal('aiApiKey' in config, false);
+  assert.equal(config.exportTimeZone, 'Asia/Shanghai');
+});
+
+test('export time zone must be a valid IANA name', () => {
+  assert.equal(loadEnvFrom({ ...VALID_ENV, EXPORT_TIME_ZONE: 'Europe/Berlin' }).exportTimeZone, 'Europe/Berlin');
+  assert.throws(() => loadEnvFrom({ ...VALID_ENV, EXPORT_TIME_ZONE: 'Mars/Base' }), /EXPORT_TIME_ZONE/);
 });
 
 test('required runtime environment is enforced', () => {
