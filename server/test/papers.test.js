@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createTestApp } from './helpers/test-app.js';
 import { recoverInterruptedPapers } from '../src/features/papers/paper.repository.js';
-import { parseOutline } from '../src/features/papers/paper.prompts.js';
+import { buildOutlineMessages, buildSectionMessages, parseOutline } from '../src/features/papers/paper.prompts.js';
 
 const PAPER_INPUT = Object.freeze({
   title: '数字经济对县域就业的影响研究',
@@ -211,4 +211,23 @@ test('outline parsing scales section lengths and rejects malformed output', () =
   assert.deepEqual(parsed.sections.map((section) => section.targetChars), [2000, 2000, 2000]);
   assert.throws(() => parseOutline('不是 JSON', 3000), /大纲格式不正确/);
   assert.throws(() => parseOutline(JSON.stringify({ sections: OUTLINE.sections.slice(0, 2) }), 3000), /大纲格式不正确/);
+});
+
+test('each paper type gets its own outline structure, chapter guidance and citation density', () => {
+  const expectations = {
+    course: { outline: /不设摘要、文献综述和研究方法章节/, writing: /课程论文的写作要求：\n1\. 围绕课程涉及的理论/, cites: /本章引用 1-3 处为宜/ },
+    thesis: { outline: /摘要 → 引言（研究背景、意义、研究内容与方法）/, writing: /“摘要”一章只概括/, cites: /摘要和结论不引用/ },
+    journal: { outline: /本文的边际贡献/, writing: /讨论部分把结果与已有文献对照/, cites: /引言和理论分析章节引用 4-8 处/ },
+    review: { outline: /不按年份、不逐篇罗列/, writing: /不要一篇一篇复述摘要/, cites: /主题章节和述评章节引用 6-12 处/ }
+  };
+  const references = [{ position: 1, authors: ['张三'], year: 2024, title: '文献', abstract: '摘要' }];
+  for (const [paperType, expected] of Object.entries(expectations)) {
+    const paper = { ...PAPER_INPUT, paperType };
+    assert.match(buildOutlineMessages(paper)[0].content, expected.outline);
+    const system = buildSectionMessages({ paper, sections: OUTLINE.sections, index: 1, previousTail: '', references })[0].content;
+    assert.match(system, expected.writing);
+    assert.match(system, expected.cites);
+    assert.match(system, /使用规范的学术书面语/);
+    assert.doesNotMatch(system, /用一个很短的句子收住观点/);
+  }
 });

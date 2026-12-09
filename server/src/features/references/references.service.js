@@ -2,18 +2,21 @@ import { runTransaction } from '../../db/transaction.js';
 import { formatReference } from './gbt7714.js';
 import { replaceReferences, setReferencesError } from './references.repository.js';
 
-export const REFERENCE_LIMITS = Object.freeze({ maxReferences: 15, perQuery: 8, maxQueries: 4 });
+export const REFERENCES_PER_QUERY = 8;
 
-/** 按题目和大纲关键词检索真实文献，去重后交替合并各次检索的结果。失败时记下原因，不影响大纲。 */
+/**
+ * 按题目和大纲关键词检索真实文献，去重后交替合并各次检索的结果。失败时记下原因，不影响大纲。
+ * limits 由论文类型决定：{ maxReferences, maxQueries }。
+ */
 export function createReferenceFinder({ db, searchWorks, scholarSettings }) {
-  return async function findReferences({ paperId, title, keywords }) {
-    const queries = [...new Set([title, ...keywords])].slice(0, REFERENCE_LIMITS.maxQueries);
+  return async function findReferences({ paperId, title, keywords, limits }) {
+    const queries = [...new Set([title, ...keywords])].slice(0, limits.maxQueries);
     try {
       const batches = [];
       for (const query of queries) {
-        batches.push(await searchWorks({ query, apiKey: scholarSettings.apiKey(), perPage: REFERENCE_LIMITS.perQuery }));
+        batches.push(await searchWorks({ query, apiKey: scholarSettings.apiKey(), perPage: REFERENCES_PER_QUERY }));
       }
-      const works = interleaveUnique(batches).slice(0, REFERENCE_LIMITS.maxReferences);
+      const works = interleaveUnique(batches).slice(0, limits.maxReferences);
       runTransaction(db, () => {
         replaceReferences(db, { paperId, works });
         setReferencesError(db, { paperId, message: works.length ? null : '没有检索到带摘要的相关文献，正文需要引用的地方会标「[待补充文献]」' });

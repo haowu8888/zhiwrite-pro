@@ -120,7 +120,9 @@ test('real references are attached to the outline and constrain the chapter prom
   await context.app.locals.waitForJobs();
   const sectionPrompt = context.prompts.at(-1);
   assert.match(sectionPrompt[0].content, /只能引用用户消息里列出的 2 篇真实文献/);
-  assert.match(sectionPrompt[0].content, /不要用模板化衔接词|不用模板化衔接词/);
+  assert.match(sectionPrompt[0].content, /本科毕业论文的写作要求：/);
+  assert.match(sectionPrompt[0].content, /文献综述和理论章节引用 4-8 处/);
+  assert.match(sectionPrompt[0].content, /不要机械地用“首先、其次/);
   assert.match(sectionPrompt[1].content, /\[1\] 张三、李四（2025）《数字经济背景下灵活就业者保障研究》 摘要：本文研究灵活就业/);
 
   const done = (await request(context.app).get(`/api/papers/${context.paperId}`).expect(200)).body;
@@ -178,4 +180,26 @@ test('Chinese author names from OpenAlex are put back in Chinese order and split
   assert.deepEqual(normalizeAuthor('李琳琳'), ['李琳琳']);
   assert.deepEqual(normalizeAuthor('Wei Zhang'), ['Wei Zhang']);
   assert.deepEqual(normalizeAuthor(''), []);
+});
+
+test('the reference finder searches as many queries and keeps as many works as the paper type allows', async (t) => {
+  const { createReferenceFinder } = await import('../src/features/references/references.service.js');
+  const context = createTestApp({});
+  t.after(() => context.db.close());
+  const paperId = Number(context.db.prepare(`
+    INSERT INTO papers (user_id, title, discipline, paper_type, target_chars, requirements, status)
+    VALUES (?, '综述题目', '经济学', 'review', 3000, '', 'outline_ready')
+  `).run(context.user.id).lastInsertRowid);
+  const queries = [];
+  const searchWorks = async ({ query, perPage }) => {
+    queries.push(query);
+    return Array.from({ length: perPage }, (_, index) => ({
+      sourceId: `${query}-${index}`, title: `${query} 文献 ${index}`, authors: ['张三'], year: 2024,
+      venue: '期刊', volume: '', issue: '', pages: '', doi: '', abstract: '摘要', workType: 'article', language: 'zh'
+    }));
+  };
+  const find = createReferenceFinder({ db: context.db, searchWorks, scholarSettings: { apiKey: () => '' } });
+  const keywords = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
+  assert.equal(await find({ paperId, title: '综述题目', keywords, limits: { maxReferences: 30, maxQueries: 6 } }), 30);
+  assert.deepEqual(queries, ['综述题目', 'k1', 'k2', 'k3', 'k4', 'k5']);
 });

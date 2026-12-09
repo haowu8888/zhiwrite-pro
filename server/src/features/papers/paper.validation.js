@@ -1,5 +1,6 @@
 import { badRequest } from '../../shared/errors.js';
-import { OUTLINE_LIMITS, PAPER_TYPES } from './paper.prompts.js';
+import { OUTLINE_LIMITS } from './paper.prompts.js';
+import { PAPER_PROFILES } from './paper.types.js';
 
 export const PAPER_LIMITS = Object.freeze({
   minChars: 3000,
@@ -24,7 +25,7 @@ export function validatePaperInput(input) {
   if (discipline.length < PAPER_LIMITS.disciplineMin || discipline.length > PAPER_LIMITS.disciplineMax) {
     throw badRequest(`学科专业需要 ${PAPER_LIMITS.disciplineMin}-${PAPER_LIMITS.disciplineMax} 个字`, 'PAPER_DISCIPLINE_INVALID');
   }
-  if (!Object.hasOwn(PAPER_TYPES, input.paperType)) {
+  if (!Object.hasOwn(PAPER_PROFILES, input.paperType)) {
     throw badRequest('论文类型不支持', 'PAPER_TYPE_INVALID');
   }
   if (!Number.isInteger(targetChars) || targetChars < PAPER_LIMITS.minChars || targetChars > PAPER_LIMITS.maxChars) {

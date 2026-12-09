@@ -3,6 +3,7 @@ import { conflict } from '../../shared/errors.js';
 import { logError, redactLogText } from '../../shared/logger.js';
 import { pointsForChars } from '../points/pricing.js';
 import { buildOutlineMessages, buildSectionMessages, parseOutline, SECTION_TEMPERATURE } from './paper.prompts.js';
+import { paperProfile } from './paper.types.js';
 import { renumberCitations } from '../references/citations.js';
 import { listReferences, saveCitedOrder } from '../references/references.repository.js';
 import {
@@ -31,7 +32,9 @@ export function createPaperWriter({ db, callChat, pointsService, findReferences,
         replaceSections(db, { paperId, sections: outline.sections });
         saveKeywords(db, { paperId, keywords: outline.searchKeywords });
       });
-      await findReferences({ paperId, title: paper.title, keywords: outline.searchKeywords });
+      await findReferences({
+        paperId, title: paper.title, keywords: outline.searchKeywords, limits: paperProfile(paper.paperType).references
+      });
       if (!transitionPaper(db, { paperId, from: ['outlining'], to: 'outline_ready' })) {
         throw conflict('论文状态已改变');
       }

@@ -4,6 +4,7 @@ import { consoleLogger } from '../../shared/logger.js';
 import { pointsForChars } from '../points/pricing.js';
 import { createPaperWriter } from './paper.writer.js';
 import { createPaperLive } from './paper-live.js';
+import { paperProfile } from './paper.types.js';
 import { formatReference } from '../references/gbt7714.js';
 import { citedReferenceList } from '../references/references.service.js';
 import { listReferences, removeReference } from '../references/references.repository.js';
@@ -104,7 +105,9 @@ export function createPaperService({
 
     async refreshReferences({ userId, paperId }) {
       const paper = requireOutlineReady(userId, paperId);
-      await findReferences({ paperId, title: paper.title, keywords: paper.searchKeywords });
+      await findReferences({
+        paperId, title: paper.title, keywords: paper.searchKeywords, limits: paperProfile(paper.paperType).references
+      });
       return detail(userId, paperId);
     },
 
