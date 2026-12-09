@@ -43,7 +43,8 @@ const AUDIT_ACTION = Object.freeze({
   payment_settings_updated: '修改在线支付',
   redeem_settings_updated: '修改兑换码购买链接',
   redeem_codes_generated: '生成兑换码',
-  redeem_code_disabled: '作废兑换码'
+  redeem_code_disabled: '作废兑换码',
+  rewrite_modes_updated: '修改改写模式'
 });
 
 const REDEEM_STATUS = Object.freeze({

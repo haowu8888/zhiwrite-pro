@@ -102,3 +102,17 @@ export function createProcessRoutes({ processService }) {
 
   return router;
 }
+
+export function createRewriteModeAdminRoutes({ rewriteModes }) {
+  const router = Router();
+
+  router.get('/', (req, res) => {
+    res.json({ modes: rewriteModes.list() });
+  });
+
+  router.put('/', (req, res) => {
+    res.json({ modes: rewriteModes.save({ input: req.body, adminId: Number(req.user.sub) }) });
+  });
+
+  return router;
+}

@@ -9,8 +9,9 @@ import {
 } from './process.repository.js';
 import { pointsForChars } from '../points/pricing.js';
 import { consoleLogger, logError, redactLogText } from '../../shared/logger.js';
+import { BUILTIN_REWRITE_MODES } from './rewrite-modes.js';
 
-const REWRITE_MODES = new Set(['academic', 'business', 'plain']);
+const BUILTIN_MODES = new Set(BUILTIN_REWRITE_MODES);
 const REWRITE_TONES = new Set(['formal', 'natural', 'concise']);
 const LENGTH_MODES = new Set(['keep', 'shorter', 'longer']);
 const DEFAULT_STRATEGY = REWRITE_STRATEGIES[0].key;
@@ -28,7 +29,7 @@ export function estimatePoints(text) {
   };
 }
 
-export function createProcessService({ db, aiSettings, callChat, pointsService, logger = consoleLogger }) {
+export function createProcessService({ db, aiSettings, rewriteModes, callChat, pointsService, logger = consoleLogger }) {
   const pendingJobs = new Set();
   const live = createLiveOutputs();
   const sensitiveValues = () => aiSettings.sensitiveValues();
@@ -50,7 +51,7 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
       const text = String(input.text || '').trim();
       const [started] = startJobs({
         userId: input.userId, text, chars: estimatePoints(text).chars,
-        options: normalizeRewriteOptions(input), entries: [{ strategy: DEFAULT_STRATEGY }]
+        options: normalizeOptions(input), entries: [{ strategy: DEFAULT_STRATEGY }]
       });
       const output = await started.task;
       return {
@@ -67,7 +68,7 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
       const strategies = REWRITE_STRATEGIES.slice(0, normalizeVersions(input.versions));
       const started = startJobs({
         userId: input.userId, text, chars: estimatePoints(text).chars,
-        options: normalizeRewriteOptions(input),
+        options: normalizeOptions(input),
         entries: strategies.map(({ key }) => ({ strategy: key }))
       });
       return started.map(({ jobId }) => service.getJob({ userId: input.userId, jobId }));
@@ -84,7 +85,7 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
       }
       const [started] = startJobs({
         userId, text: parent.inputText, chars: estimatePoints(parent.output).chars,
-        options: normalizeRewriteOptions(parseOptions(parent.optionsJson)),
+        options: normalizeOptions(parseOptions(parent.optionsJson)),
         entries: [{
           strategy: parent.strategy || DEFAULT_STRATEGY,
           parentJobId: parent.id,
@@ -109,7 +110,7 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
       }
       const [started] = startJobs({
         userId, text: job.inputText, chars: estimatePoints(job.inputText).chars,
-        options: normalizeRewriteOptions(parseOptions(job.optionsJson)),
+        options: normalizeOptions(parseOptions(job.optionsJson)),
         entries: [{ strategy: job.strategy || DEFAULT_STRATEGY }]
       });
       return service.getJob({ userId, jobId: started.jobId });
@@ -139,9 +140,19 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
     return job;
   }
 
+  /** 自定义模式按 id 校验：管理员删掉后，历史记录里的重新处理和再次改稿会明确报错。 */
+  function normalizeOptions(input) {
+    const options = normalizeRewriteOptions(input);
+    if (!BUILTIN_MODES.has(options.mode) && !rewriteModes.find(options.mode)) {
+      throw badRequest('这个改写模式不存在或已被管理员删除，请换一个模式');
+    }
+    return options;
+  }
+
   /** 同一批任务（多个版本）一起检查余额、一起入库，然后各自调用 AI；每个版本成功后单独扣积分。 */
   function startJobs({ userId, text, chars, options, entries }) {
     const points = pointsForChars(chars);
+    const customPrompt = rewriteModes.find(options.mode)?.prompt || '';
     if (pointsService.getBalance(userId) < points * entries.length) {
       throw badRequest('积分余额不足');
     }
@@ -154,7 +165,7 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
       jobId,
       chars,
       points,
-      task: trackJob({ jobId, text, chars, points, options, settings, ...entries[index] })
+      task: trackJob({ jobId, text, chars, points, options, settings, customPrompt, ...entries[index] })
     }));
   }
 
@@ -186,9 +197,9 @@ export function createProcessService({ db, aiSettings, callChat, pointsService, 
     }
   }
 
-  async function completeJob({ jobId, text, chars, points, options, settings, strategy, instruction, previousOutput }) {
+  async function completeJob({ jobId, text, chars, points, options, settings, customPrompt, strategy, instruction, previousOutput }) {
     const refine = previousOutput ? { previousOutput, instruction } : undefined;
-    const output = await callChat(settings, buildRewriteMessages({ text, options, strategy, refine }), {
+    const output = await callChat(settings, buildRewriteMessages({ text, options, strategy, refine, customPrompt }), {
       temperature: REWRITE_TEMPERATURE,
       onDelta: (delta) => live.append(jobId, delta)
     });
@@ -217,7 +228,6 @@ function normalizeRewriteOptions(input) {
     tone: input.tone || 'formal',
     length: input.length || 'keep'
   };
-  ensureAllowed(REWRITE_MODES, options.mode, '处理模式不允许');
   ensureAllowed(REWRITE_TONES, options.tone, '语气选项不允许');
   ensureAllowed(LENGTH_MODES, options.length, '长度选项不允许');
   return options;

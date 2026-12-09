@@ -161,6 +161,7 @@
         <button id="adminTabRedeem" role="tab" aria-selected="false" aria-controls="adminPanelRedeem" data-admin-tab="redeem">兑换码</button>
         <button id="adminTabPackages" role="tab" aria-selected="false" aria-controls="adminPanelPackages" data-admin-tab="packages">套餐与支付</button>
         <button id="adminTabAi" role="tab" aria-selected="false" aria-controls="adminPanelAi" data-admin-tab="ai">AI 模型</button>
+        <button id="adminTabModes" role="tab" aria-selected="false" aria-controls="adminPanelModes" data-admin-tab="modes">改写模式</button>
         <button id="adminTabAudit" role="tab" aria-selected="false" aria-controls="adminPanelAudit" data-admin-tab="audit">审计日志</button>
       </nav>
       <div class="admin-main">
@@ -392,6 +393,23 @@
               <button id="scholarClearBtn" type="button" class="text-btn">移除 Key</button>
               <button id="scholarTestBtn" type="button" class="ghost-btn">测试检索</button>
               <button id="scholarSaveBtn" type="submit" class="primary-btn">保存 Key</button>
+            </div>
+          </form>
+        </section>
+      </section>
+      <section id="adminPanelModes" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabModes" data-admin-panel="modes">
+        <section class="ai-settings" aria-labelledby="modesAdminTitle">
+          <div class="section-head">
+            <h3 id="modesAdminTitle">自定义改写模式</h3>
+            <span id="modesAdminState" class="state-badge">读取中</span>
+          </div>
+          <p class="form-hint">保存后，用户在改写页「模式」下拉框里能选到这些模式，排在内置的三种后面。提示词写清楚要怎么改，它会替换内置模式的改写目标和写法要求；语气、篇幅、保护词、多版本和“只输出正文”的规则照常生效。提示词只保存在服务器，用户看不到。最多 10 个。</p>
+          <form id="modesForm" class="ai-settings-form modes-form" novalidate>
+            <div id="modesRows" class="mode-rows span-all"></div>
+            <p id="modesResult" class="ai-settings-result hidden" aria-live="polite"></p>
+            <div class="button-row">
+              <button id="modesAddBtn" type="button" class="ghost-btn">添加模式</button>
+              <button id="modesSaveBtn" type="submit" class="primary-btn">保存模式</button>
             </div>
           </form>
         </section>

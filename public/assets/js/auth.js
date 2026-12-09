@@ -7,6 +7,7 @@ export function createAuthController({ state, refreshAccount, setStatus, onAccou
   function applyUser(user, capabilities = { aiConfigured: true }) {
     state.user = user;
     state.aiConfigured = capabilities.aiConfigured;
+    state.rewriteModes = capabilities.rewriteModes || [];
     refreshAccount();
     setStatus(accountStatus(user, capabilities.aiConfigured));
     onAccountChange?.();

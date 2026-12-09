@@ -18,7 +18,8 @@ import { createRedeemAdminRoutes, createRedeemRoutes } from './features/redeem/r
 import { createAdminService } from './features/admin/admin.service.js';
 import { createAdminRoutes } from './features/admin/admin.routes.js';
 import { createProcessService } from './features/process/process.service.js';
-import { createProcessRoutes } from './features/process/process.routes.js';
+import { createProcessRoutes, createRewriteModeAdminRoutes } from './features/process/process.routes.js';
+import { createRewriteModesService } from './features/process/rewrite-modes.js';
 import { createChatClient } from './features/process/ai.client.js';
 import { createAiSettingsService } from './features/settings/ai-settings.service.js';
 import { createAiSettingsRoutes } from './features/settings/settings.routes.js';
@@ -68,6 +69,7 @@ export function createApp({
 
 function createServices({ db, config, aiFetch, scholarFetch, paymentFetch, logger, now }) {
   const aiSettings = createAiSettingsService({ db });
+  const rewriteModes = createRewriteModesService({ db });
   const scholarSettings = createScholarSettingsService({ db });
   const paymentSettings = createPaymentSettingsService({ db, config });
   const packageSettings = createPackageSettingsService({ db });
@@ -79,6 +81,7 @@ function createServices({ db, config, aiFetch, scholarFetch, paymentFetch, logge
   const callChat = createChatClient(aiFetch);
   return {
     aiSettings,
+    rewriteModes,
     scholarSettings,
     paymentSettings,
     packageSettings,
@@ -94,13 +97,13 @@ function createServices({ db, config, aiFetch, scholarFetch, paymentFetch, logge
     redeemService: createRedeemService({ db, pointsService, now }),
     redeemSettings: createRedeemSettingsService({ db }),
     adminService: createAdminService({ db, config, pointsService, authService }),
-    processService: createProcessService({ db, aiSettings, callChat, pointsService, logger }),
+    processService: createProcessService({ db, aiSettings, rewriteModes, callChat, pointsService, logger }),
     paperService: createPaperService({ db, aiSettings, callChat, pointsService, findReferences, logger })
   };
 }
 
 function mountRoutes(app, deps) {
-  const { authService, aiSettings, paymentSettings, config } = deps;
+  const { authService, aiSettings, paymentSettings, rewriteModes, config } = deps;
   const auth = createSessionAuth(authService);
   const admin = [auth, requireAdmin];
   app.use('/api/auth', createAuthRoutes({ authService, config, now: () => deps.now().getTime() }));
@@ -109,7 +112,8 @@ function mountRoutes(app, deps) {
     res.json({
       user: authService.getUser(Number(req.user.id)),
       aiConfigured: aiSettings.isConfigured(),
-      paymentConfigured: paymentSettings.isConfigured()
+      paymentConfigured: paymentSettings.isConfigured(),
+      rewriteModes: rewriteModes.publicList()
     });
   });
   app.use('/api/points', auth, createPointsRoutes(deps));
@@ -122,5 +126,6 @@ function mountRoutes(app, deps) {
   app.use('/api/admin/payment-settings', ...admin, createPaymentSettingsRoutes(deps));
   app.use('/api/admin/redeem', ...admin, createRedeemAdminRoutes(deps));
   app.use('/api/admin/recharge-packages', ...admin, createPackageAdminRoutes(deps));
+  app.use('/api/admin/rewrite-modes', ...admin, createRewriteModeAdminRoutes(deps));
   app.use('/api/admin', ...admin, createAdminRoutes(deps));
 }

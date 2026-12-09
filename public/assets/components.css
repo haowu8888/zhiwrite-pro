@@ -291,3 +291,8 @@ a.primary-btn {
   .dialog-title { margin: 0 -16px 4px; padding: 14px 16px; }
   .page-controls { justify-content: space-between; }
 }
+
+.mode-rows { display: grid; gap: 12px; }
+.mode-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.mode-row .mode-prompt { grid-column: 1 / -1; }
+.mode-empty { margin: 0; }

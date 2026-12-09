@@ -3,6 +3,7 @@ import { renderDiff } from './diff.js';
 import { createProcessHistory } from './process-history.js';
 import { batchStatus, completionMessage, protectWarning, refineStatus, renderVersions } from './process-versions.js';
 import { streamJob } from './process-stream.js';
+import { renderCustomModeOptions } from './rewrite-mode-options.js';
 import { showError as showErrorToast, toast } from './ui.js';
 
 const ESTIMATE_DEBOUNCE_MS = 400;
@@ -18,6 +19,7 @@ export function createProcessController({ state, auth, points, setStatus }) {
   const context = { nodes, state, auth, points, setStatus, viewState, reportError };
   createProcessHistory({ state, auth, reportError, onRetry: (job) => retryJob(context, job) });
   bindProcessEvents(context);
+  return { renderModes: () => renderCustomModeOptions(nodes.rewriteMode, state.rewriteModes) };
 }
 
 function bindProcessEvents(context) {
@@ -194,6 +196,9 @@ function restoreRetryInput({ nodes, viewState, points }, job) {
     throw new Error('历史任务缺少原文，请刷新后重试。');
   }
   const options = JSON.parse(job.optionsJson);
+  if (![...nodes.rewriteMode.options].some((option) => option.value === options.mode)) {
+    throw new Error('这条历史用的改写模式已被管理员删除，请换一个模式重新处理。');
+  }
   const optionNodes = {
     protect: nodes.protect,
     mode: nodes.rewriteMode,

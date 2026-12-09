@@ -10,7 +10,7 @@ import { createViewSwitcher } from './views.js';
 import { buildWordHtml, saveBlob } from './api.js';
 import { showError, toast } from './ui.js';
 
-const state = { user: null, aiConfigured: false };
+const state = { user: null, aiConfigured: false, rewriteModes: [] };
 const statusLine = document.getElementById('statusLine');
 
 function setStatus(message) {
@@ -20,11 +20,15 @@ function setStatus(message) {
 const paperEstimate = createPaperEstimate({ state });
 const points = createPointsController({ state, setStatus, onAccountRender: paperEstimate.render });
 let views = null;
+let rewrite = null;
 const auth = createAuthController({
   state,
   setStatus,
   refreshAccount: points.renderAccount,
-  onAccountChange: () => views?.refresh()
+  onAccountChange: () => {
+    views?.refresh();
+    rewrite?.renderModes();
+  }
 });
 
 const paper = createPaperController({ state, auth, points });
@@ -35,7 +39,7 @@ views = createViewSwitcher({
   canShow: (view) => view !== 'admin' || state.user?.role === 'admin'
 });
 
-createProcessController({ state, auth, points, setStatus });
+rewrite = createProcessController({ state, auth, points, setStatus });
 const redeem = createRedeemController({ points, setStatus });
 createRechargeController({ state, auth, points, redeem, setStatus });
 

@@ -4,6 +4,7 @@ import { createAiSettingsController } from './ai-settings.js';
 import { createPaymentSettingsController } from './payment-settings.js';
 import { createRedeemAdminController } from './redeem-admin.js';
 import { createPackagesAdminController } from './packages-admin.js';
+import { createRewriteModesAdminController } from './rewrite-modes-admin.js';
 import { createScholarSettingsController } from './scholar-settings.js';
 import { showError } from './ui.js';
 import { replaceHash } from './views.js';
@@ -29,6 +30,7 @@ const TABS = Object.freeze({
   redeem: { settings: ['redeem', 'packages'], lists: [(state) => state.redeemAdmin.loadCodes()] },
   packages: { settings: ['packages', 'payment'] },
   ai: { settings: ['ai', 'scholar'] },
+  modes: { settings: ['modes'] },
   audit: { lists: [loadAudit] }
 });
 
@@ -37,6 +39,7 @@ const SETTINGS_LOADERS = Object.freeze({
   scholar: (state) => state.scholarSettings.load(),
   payment: (state) => state.paymentSettings.load(),
   packages: (state) => state.packagesAdmin.load(),
+  modes: (state) => state.rewriteModesAdmin.load(),
   redeem: (state) => state.redeemAdmin.loadSettings()
 });
 
@@ -52,6 +55,7 @@ export function createAdminController({ refreshBalance, onAiSettingsChange }) {
     scholarSettings: createScholarSettingsController(),
     paymentSettings: createPaymentSettingsController({ onChange: onAiSettingsChange }),
     redeemAdmin: createRedeemAdminController(),
+    rewriteModesAdmin: createRewriteModesAdminController({ onChange: onAiSettingsChange }),
     refreshBalance
   };
   state.packagesAdmin = createPackagesAdminController({ onChange: state.redeemAdmin.setPackages });

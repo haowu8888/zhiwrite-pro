@@ -92,30 +92,49 @@ export function strategyLabel(key) {
   return STRATEGY_BY_KEY.get(key)?.label || '';
 }
 
-export function buildSystemPrompt(options, { strategy = 'balanced', refine = false } = {}) {
+/** customPrompt 是管理员自定义模式的提示词，替换内置模式的改写目标、写法要求和示例；语气、篇幅、保护词和输出规则照常生效。 */
+export function buildSystemPrompt(options, { strategy = 'balanced', refine = false, customPrompt = '' } = {}) {
   const terms = parseProtectTerms(options.protect);
-  const style = STYLE_BY_MODE[options.mode];
+  const mode = customPrompt ? customModeParts(customPrompt) : builtinModeParts(options.mode);
   return [
-    options.mode === 'academic'
-      ? '你是一位熟悉学术规范的中文论文编辑，负责在不改变原意的前提下对论文段落降重。'
-      : '你是一位有多年经验的中文文字编辑，擅长把文字改得像作者本人认真写出来的一样自然。',
-    `改写目标：${MODE_INSTRUCTIONS[options.mode]}`,
+    ...mode.head,
     STRATEGY_BY_KEY.get(strategy).instruction,
     `语气要求：${TONE_INSTRUCTIONS[options.tone]}`,
     `篇幅要求：${LENGTH_INSTRUCTIONS[options.length]}`,
     terms.length ? `以下保护词必须原样保留，不得改写、翻译或拆分：${terms.join('、')}` : '',
-    '写法要求：',
-    ...numbered(style.rules),
+    ...mode.rules,
     '输出规则：',
     ...numbered(OUTPUT_RULES),
-    style.example,
+    mode.example,
     ...(refine ? ['再次改稿：', ...numbered(REFINE_RULES)] : [])
   ].filter(Boolean).join('\n');
 }
 
+function builtinModeParts(mode) {
+  const style = STYLE_BY_MODE[mode];
+  return {
+    head: [
+      mode === 'academic'
+        ? '你是一位熟悉学术规范的中文论文编辑，负责在不改变原意的前提下对论文段落降重。'
+        : '你是一位有多年经验的中文文字编辑，擅长把文字改得像作者本人认真写出来的一样自然。',
+      `改写目标：${MODE_INSTRUCTIONS[mode]}`
+    ],
+    rules: ['写法要求：', ...numbered(style.rules)],
+    example: style.example
+  };
+}
+
+function customModeParts(customPrompt) {
+  return {
+    head: ['你是一位有多年经验的中文文字编辑，按下面的改写要求修改用户提供的文本。', '改写要求：', customPrompt],
+    rules: [],
+    example: ''
+  };
+}
+
 /** refine 存在时是再次改稿：原文 → 上一版（assistant）→ 修改要求。 */
-export function buildRewriteMessages({ text, options, strategy, refine }) {
-  const system = { role: 'system', content: buildSystemPrompt(options, { strategy, refine: Boolean(refine) }) };
+export function buildRewriteMessages({ text, options, strategy, refine, customPrompt }) {
+  const system = { role: 'system', content: buildSystemPrompt(options, { strategy, refine: Boolean(refine), customPrompt }) };
   if (!refine) {
     return [system, { role: 'user', content: text }];
   }
