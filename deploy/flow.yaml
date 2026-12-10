@@ -5,6 +5,8 @@
 #   ZHIWRITE_PUBLIC_URL   用户访问地址，如 https://write.example.com（必填；易支付回调地址由它拼出）
 #   ZHIWRITE_PORT         宿主机端口，只绑 127.0.0.1，由反向代理转发（必填）
 #   ZHIWRITE_TRUST_PROXY  反向代理层数，默认 1
+# 接入 Haowu 通行证：下面 env 里的 PASS_URL / PASS_CLIENT_ID + 部署环境的机密 ZHIWRITE_PASS_SECRET（应用密钥）；
+# 三个都有才启用，删掉 PASS_URL 和 PASS_CLIENT_ID 就回到本站账号模式
 # 公开仓库匿名拉取，不需要任何凭据；手动运行发布 master 最新提交
 name: zhiwrite
 concurrency:
@@ -24,11 +26,16 @@ stages:
           BRANCH: master
           NODE_IMAGE: node:24-alpine
           NPM_REGISTRY: https://registry.npmmirror.com
+          PASS_URL: https://pass.haowu.fun
+          PASS_CLIENT_ID: zhiwrite
         steps:
           - name: 检查配置
             run: |
               [ -n "${ZHIWRITE_PUBLIC_URL:-}" ] || { echo "请在部署环境里设置变量 ZHIWRITE_PUBLIC_URL"; exit 1; }
               [ -n "${ZHIWRITE_PORT:-}" ] || { echo "请在部署环境里设置变量 ZHIWRITE_PORT"; exit 1; }
+              if [ -n "${PASS_URL:-}${PASS_CLIENT_ID:-}${ZHIWRITE_PASS_SECRET:-}" ] && { [ -z "${PASS_URL:-}" ] || [ -z "${PASS_CLIENT_ID:-}" ] || [ -z "${ZHIWRITE_PASS_SECRET:-}" ]; }; then
+                echo "接入通行证需要同时设置变量 PASS_URL、PASS_CLIENT_ID 和机密 ZHIWRITE_PASS_SECRET"; exit 1
+              fi
               if docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^zhiwrite ' | grep -q ":$ZHIWRITE_PORT->"; then
                 echo "端口 $ZHIWRITE_PORT 已被其他容器占用，请修改部署环境的 ZHIWRITE_PORT"; exit 1
               fi
@@ -108,6 +115,10 @@ stages:
               BACKUP_RETENTION_DAYS=30
               TRUST_PROXY=${ZHIWRITE_TRUST_PROXY:-1}
               EOF
+              if [ -n "${PASS_URL:-}" ]; then
+                printf 'PASS_URL=%s\nPASS_CLIENT_ID=%s\nPASS_CLIENT_SECRET=%s\n' "$PASS_URL" "$PASS_CLIENT_ID" "$ZHIWRITE_PASS_SECRET" >> app.env
+                echo "已接入 Haowu 通行证：$PASS_URL（应用 $PASS_CLIENT_ID）"
+              fi
               echo "发布 $IMAGE → $ZHIWRITE_PUBLIC_URL（127.0.0.1:$ZHIWRITE_PORT）"
               docker compose -p zhiwrite up -d --remove-orphans
           - name: 健康检查

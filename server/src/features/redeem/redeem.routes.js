@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { asyncHandler } from '../../shared/http.js';
 import { createRateLimiter } from '../auth/rate-limiter.js';
 
 const MINUTE_MS = 60 * 1000;
@@ -18,14 +19,14 @@ export function createRedeemRoutes({ redeemService, redeemSettings, now }) {
     res.json(redeemSettings.getSettings());
   });
 
-  router.post('/', (req, res) => {
+  router.post('/', asyncHandler(async (req, res) => {
     const userId = Number(req.user.sub);
     ipLimiter.hit(req.ip);
     userLimiter.hit(String(userId));
-    const result = redeemService.redeem({ userId, code: req.body.code });
+    const result = await redeemService.redeem({ userId, code: req.body.code });
     userLimiter.reset(String(userId));
     res.json(result);
-  });
+  }));
 
   return router;
 }

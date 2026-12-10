@@ -31,6 +31,10 @@ export function conflict(message, code = 'CONFLICT') {
   return new AppError(message, 409, code);
 }
 
+export function gone(message, code = 'GONE') {
+  return new AppError(message, 410, code);
+}
+
 export function tooManyRequests(message) {
   return new AppError(message, 429, 'TOO_MANY_REQUESTS');
 }

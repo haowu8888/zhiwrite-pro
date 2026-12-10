@@ -35,6 +35,7 @@ export function loadEnvFrom(source) {
   validateNumber('TRUST_PROXY', source.TRUST_PROXY || '0', 0, MAX_PROXY_HOPS);
   const exportTimeZone = source.EXPORT_TIME_ZONE || DEFAULT_EXPORT_TIME_ZONE;
   validateTimeZone('EXPORT_TIME_ZONE', exportTimeZone);
+  const pass = loadPassConfig(source);
 
   return {
     host,
@@ -43,7 +44,25 @@ export function loadEnvFrom(source) {
     databasePath: source.DATABASE_PATH,
     uploadDir: source.UPLOAD_DIR,
     trustProxy: Number(source.TRUST_PROXY || 0),
-    exportTimeZone
+    exportTimeZone,
+    pass
+  };
+}
+
+// 接入 Haowu 通行证：三个变量要么都填（登录和积分走通行证），要么都不填（本站账号和积分）。
+const PASS_KEYS = Object.freeze(['PASS_URL', 'PASS_CLIENT_ID', 'PASS_CLIENT_SECRET']);
+
+function loadPassConfig(source) {
+  const present = PASS_KEYS.filter((key) => source[key]);
+  if (present.length === 0) return null;
+  if (present.length < PASS_KEYS.length) {
+    throw new Error(`接入通行证需要同时设置 ${PASS_KEYS.join('、')}，当前缺少 ${PASS_KEYS.filter((key) => !source[key]).join('、')}`);
+  }
+  validateUrl('PASS_URL', source.PASS_URL);
+  return {
+    url: source.PASS_URL.replace(/\/+$/, ''),
+    clientId: source.PASS_CLIENT_ID,
+    clientSecret: source.PASS_CLIENT_SECRET
   };
 }
 

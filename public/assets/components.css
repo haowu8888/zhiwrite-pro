@@ -144,6 +144,7 @@
 .dialog-panel .package-card h3 { margin: 0; padding: 0; border: 0; color: var(--quiet); font-size: 14px; font-weight: 400; }
 .package-card strong { font-family: var(--font-serif); font-size: 28px; font-variant-numeric: tabular-nums; }
 .package-card p { color: var(--quiet); font-size: 14px; margin-bottom: 8px; }
+.package-card.pass-shop { grid-column: 1 / -1; }
 
 .payment-panel {
   display: grid;

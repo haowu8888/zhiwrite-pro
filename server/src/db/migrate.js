@@ -109,6 +109,8 @@ export function migrate(db) {
     migrateRechargeOrders(db);
     addColumnIfMissing(db, 'recharge_orders', 'external_trade_no', 'TEXT');
     addColumnIfMissing(db, 'recharge_orders', 'paid_at', 'TEXT');
+    // 接入 Haowu 通行证后本地账号关联通行证用户，points_balance 变成通行证余额的缓存。
+    addColumnIfMissing(db, 'users', 'pass_user_id', 'INTEGER');
     migrateSingleAdmin(db);
     removeDetectionFeature(db);
     // 多版本改写会同时跑几个任务：每个版本侧重（strategy）各占一个名额，提交时服务层再保证同一用户不会叠加新的一批。
@@ -117,6 +119,9 @@ export function migrate(db) {
       CREATE UNIQUE INDEX IF NOT EXISTS one_processing_job_per_user_strategy
       ON process_jobs(user_id, strategy)
       WHERE status = 'processing';
+      CREATE UNIQUE INDEX IF NOT EXISTS users_pass_user_id
+      ON users(pass_user_id)
+      WHERE pass_user_id IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS recharge_orders_external_trade_no
       ON recharge_orders(external_trade_no)
       WHERE external_trade_no IS NOT NULL;

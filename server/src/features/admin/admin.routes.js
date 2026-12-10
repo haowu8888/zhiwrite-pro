@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler } from '../../shared/http.js';
 import { toCsv } from '../../shared/csv.js';
 import { formatZonedDateTime } from '../../shared/time.js';
+import { gone } from '../../shared/errors.js';
 
 export function createAdminRoutes({ adminService, config }) {
   if (!config?.exportTimeZone) throw new Error('缺少 config.exportTimeZone，无法导出 CSV 时间');
@@ -66,7 +67,7 @@ export function createAdminRoutes({ adminService, config }) {
   });
 
   router.post('/users/:id/adjust-points', asyncHandler(async (req, res) => {
-    res.json(adminService.adjustPoints({
+    res.json(await adminService.adjustPoints({
       userId: Number(req.params.id),
       adminId: Number(req.user.sub),
       points: Number(req.body.points),
@@ -75,6 +76,7 @@ export function createAdminRoutes({ adminService, config }) {
   }));
 
   router.post('/users/:id/reset-password', asyncHandler(async (req, res) => {
+    if (config.pass) throw gone('账号密码在 Haowu 通行证管理，请让用户在通行证登录页找回密码', 'PASS_ONLY');
     res.json(await adminService.resetPassword({
       userId: Number(req.params.id),
       adminId: Number(req.user.sub),

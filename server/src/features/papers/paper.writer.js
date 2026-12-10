@@ -88,7 +88,7 @@ export function createPaperWriter({ db, callChat, pointsService, findReferences,
       const raw = await callChat(settings, buildSectionMessages({
         paper, sections, index, references, previousTail: sections[index - 1]?.content || ''
       }), { temperature: SECTION_TEMPERATURE, onDelta: (delta) => live.append(paperId, delta) });
-      chargeAndSave({ userId, paper, section, index, content: stripHeading(raw, section.heading) });
+      await chargeAndSave({ userId, paper, section, index, content: stripHeading(raw, section.heading) });
       live.endSection(paperId, section.id);
       return true;
     } catch (err) {
@@ -99,17 +99,15 @@ export function createPaperWriter({ db, callChat, pointsService, findReferences,
   }
 
   // 按累计字数计费：本章写完后补扣「累计应扣 - 已扣」的差额，避免每章单独向上取整多扣。
+  // 同一篇论文按章节顺序写，paper 里的累计字数和已扣积分在写本章期间不会变。
   function chargeAndSave({ userId, paper, section, index, content }) {
-    runTransaction(db, () => {
-      const delta = pointsForChars(paper.writtenChars + content.length) - paper.chargedPoints;
-      if (delta > 0) {
-        pointsService.consumePoints({
-          userId, points: delta, relatedId: `paper:${paper.id}`,
-          note: `写论文《${paper.title}》第 ${index + 1} 章 ${content.length} 字`
-        });
-      }
+    const delta = Math.max(pointsForChars(paper.writtenChars + content.length) - paper.chargedPoints, 0);
+    return pointsService.charge({
+      userId, points: delta, relatedId: `paper:${paper.id}`,
+      note: `写论文《${paper.title}》第 ${index + 1} 章 ${content.length} 字`
+    }, () => {
       saveSectionContent(db, { sectionId: section.id, content });
-      addWrittenChars(db, { paperId: paper.id, chars: content.length, points: Math.max(delta, 0) });
+      addWrittenChars(db, { paperId: paper.id, chars: content.length, points: delta });
     });
   }
 

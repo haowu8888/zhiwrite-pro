@@ -130,6 +130,24 @@ EXPORT_TIME_ZONE=Asia/Shanghai
 
 API Key 以明文保存在数据库 `app_settings` 表中，数据库备份同样包含它，请妥善保管备份文件。`.env` 中旧的 `AI_*` 变量已不再读取，可以删除。
 
+## 接入 Haowu 通行证
+
+设置下面三个环境变量后，账号和积分改由 [Haowu 通行证](https://pass.haowu.fun) 管理（三个要么都填，要么都不填，只填一部分会启动失败）：
+
+```text
+PASS_URL=https://pass.haowu.fun
+PASS_CLIENT_ID=zhiwrite
+PASS_CLIENT_SECRET=<通行证后台「应用」里生成的应用密钥>
+```
+
+通行证后台要先接入应用 `zhiwrite`（类型网站，登录回调填 `<APP_ORIGIN>/auth/callback`，新用户赠送 2）。接入后：
+
+- **登录**：点「登录 / 注册」跳到通行证（`/auth/login` → 通行证 → `/auth/callback`），本站的注册、登录、后台重置密码接口返回 410。退出只退出本站。
+- **老账号迁移**：每次启动时把还没关联、有密码的本地账号迁过去：通行证按原 scrypt 密码哈希建号（用户用原来的邮箱和密码登录），本地积分按 `migrate:zhiwrite:<用户ID>` 一次性转入。迁移失败的账号会清掉本站会话，下次用通行证登录时再迁。没有密码的老账号（`local@zhiwrite.local`）不迁；如果有人用同一邮箱在通行证注册，第一次登录时把余额转过去。
+- **积分**：余额以通行证为准，`users.points_balance` 只是缓存，`point_ledger` 继续记本站流水，后台统计、导出照常。改写、写论文还是成功后才扣费：先在通行证扣（`idemKey` 幂等），再在本地事务里记流水、保存结果；本地保存失败或扣费结果不确定（超时、通行证 5xx）时按 `idemKey` 退回。余额不足时任务失败，和原来一样。
+- **余额刷新**：打开页面（`/api/me`）、查余额、所有会扣积分的提交（`/api/process`、`/api/papers` 的 POST）前都会先读通行证余额。`/api/me` 读不到时记日志 `pass_balance_refresh_failed` 并显示本地缓存；提交前读不到直接返回 502，不开始调用 AI。
+- **充值**：在线充值搬到通行证账号中心（`/#shop`），本站下单接口返回 410，充值窗口里换成「去 Haowu 通行证购买」。兑换码照常在本站兑换，入账走通行证（每张码 `zw:redeem:<码ID>` 只入账一次），通行证入账失败时兑换码退回可用。后台「套餐与支付」不再生效，套餐价格改到通行证后台「商品」。
+
 ## 管理员
 
 第一个在网页上注册的账号自动成为管理员，全站只有这一个管理员（数据库唯一索引保证），之后注册的都是普通用户。部署后请第一时间自己注册。
@@ -214,8 +232,10 @@ docker compose up -d --build
 
 部署环境需要两个变量：
 
-- `ZHIWRITE_PUBLIC_URL`：对外访问地址。易支付的回调地址由它拼出。
+- `ZHIWRITE_PUBLIC_URL`：对外访问地址。易支付的回调地址和通行证登录回调由它拼出。
 - `ZHIWRITE_PORT`：宿主机端口，只绑定 `127.0.0.1`，由 1Panel 反向代理转发。
+
+接入通行证：流水线 `env` 里的 `PASS_URL`、`PASS_CLIENT_ID`，加部署环境的机密 `ZHIWRITE_PASS_SECRET`（应用密钥，只写进服务器上权限 600 的 `app.env`）。删掉这两个 `env` 就回到本站账号模式。
 
 反向代理需要关掉缓冲（`proxy_buffering off`），并把读写超时放到 600 秒以上，因为改写和写论文都是 SSE 流式输出。付款截图最大 5MB，所以 `client_max_body_size` 要不小于 10m。
 

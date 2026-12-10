@@ -1,4 +1,3 @@
-import { runTransaction } from '../../db/transaction.js';
 import { badRequest } from '../../shared/errors.js';
 import { getSummary } from './admin.summary.js';
 import {
@@ -29,24 +28,17 @@ export function createAdminService({ db, pointsService, authService }) {
   };
 }
 
-function adjustPoints({ db, pointsService, userId, adminId, points, reason }) {
+async function adjustPoints({ db, pointsService, userId, adminId, points, reason }) {
   const cleanReason = requireReason(reason, '调账原因不能为空');
-  return runTransaction(db, () => {
-    const balance = pointsService.adjustPoints({
-      userId,
-      points: Number(points),
-      relatedId: `admin:${adminId}`,
-      note: cleanReason
-    });
-    writeAudit(db, {
-      adminId,
-      action: 'points_adjusted',
-      targetType: 'user',
-      targetId: String(userId),
-      detail: { points: Number(points), reason: cleanReason, balance }
-    });
-    return { ok: true, pointsBalance: balance };
-  });
+  const input = { userId, points: Number(points), relatedId: `admin:${adminId}`, note: cleanReason };
+  const balance = await pointsService.adjust(input, (after) => writeAudit(db, {
+    adminId,
+    action: 'points_adjusted',
+    targetType: 'user',
+    targetId: String(userId),
+    detail: { points: input.points, reason: cleanReason, balance: after }
+  }));
+  return { ok: true, pointsBalance: balance };
 }
 
 async function resetPassword({ db, authService, userId, adminId, password }) {

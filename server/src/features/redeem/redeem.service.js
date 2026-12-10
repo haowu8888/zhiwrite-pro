@@ -28,27 +28,38 @@ export function createRedeemService({ db, pointsService, now = () => new Date() 
   };
 }
 
-function redeemCode({ db, pointsService, now, userId, code }) {
-  const codeHash = hashRedeemCode(normalizeRedeemCode(code));
-  return runTransaction(db, () => {
-    const row = db.prepare('SELECT * FROM redeem_codes WHERE code_hash = ?').get(codeHash);
-    assertRedeemable(row);
-    const result = db.prepare(`
-      UPDATE redeem_codes SET status = 'redeemed', redeemed_by = ?, redeemed_at = ?
-      WHERE id = ? AND status = 'active'
-    `).run(userId, now().toISOString(), row.id);
-    if (result.changes !== 1) {
-      throw conflict('这个兑换码已经被使用过了', 'REDEEM_CODE_USED');
-    }
-    const pointsBalance = pointsService.creditPoints({
-      userId,
-      points: row.points,
-      type: 'recharge',
-      relatedId: `redeem:${row.id}`,
-      note: `兑换码 ****${row.code_hint}（批次 ${row.batch_no}）`
-    });
-    return { points: row.points, pointsBalance };
+async function redeemCode({ db, pointsService, now, userId, code }) {
+  const row = db.prepare('SELECT * FROM redeem_codes WHERE code_hash = ?').get(hashRedeemCode(normalizeRedeemCode(code)));
+  assertRedeemable(row);
+  const pointsBalance = await pointsService.credit({
+    userId,
+    points: row.points,
+    type: 'recharge',
+    relatedId: `redeem:${row.id}`,
+    note: `兑换码 ****${row.code_hint}（批次 ${row.batch_no}）`,
+    idemKey: `zw:redeem:${row.id}`,
+    claim: () => claimCode({ db, now, userId, row }),
+    release: () => releaseCode(db, row.id)
   });
+  return { points: row.points, pointsBalance };
+}
+
+function claimCode({ db, now, userId, row }) {
+  const result = db.prepare(`
+    UPDATE redeem_codes SET status = 'redeemed', redeemed_by = ?, redeemed_at = ?
+    WHERE id = ? AND status = 'active'
+  `).run(userId, now().toISOString(), row.id);
+  if (result.changes !== 1) {
+    throw conflict('这个兑换码已经被使用过了', 'REDEEM_CODE_USED');
+  }
+}
+
+// 通行证入账失败：兑换码退回可用，用户可以重新兑换。
+function releaseCode(db, codeId) {
+  db.prepare(`
+    UPDATE redeem_codes SET status = 'active', redeemed_by = NULL, redeemed_at = NULL
+    WHERE id = ? AND status = 'redeemed'
+  `).run(codeId);
 }
 
 function assertRedeemable(row) {

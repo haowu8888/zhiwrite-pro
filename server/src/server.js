@@ -24,7 +24,19 @@ const server = app.listen(config.port, config.host, () => {
     consoleLogger.info({ event: 'papers_interrupted', count: recoveredPapers });
   }
   console.log(`智写无忧 Pro listening on ${config.host}:${config.port}`);
+  if (app.locals.passAccounts) migrateToPass(app.locals.passAccounts).catch(handleMigrateError);
 });
+
+// 接入通行证后启动时把老账号迁过去；迁不过去的账号清掉本站会话，下次用通行证登录时再迁。
+async function migrateToPass(passAccounts) {
+  const results = await passAccounts.migrateAll();
+  results.forEach((result) => consoleLogger.info({ event: 'pass_user_migrated', ...result }));
+  db.prepare('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE pass_user_id IS NULL)').run();
+}
+
+function handleMigrateError(err) {
+  logError({ logger: consoleLogger, err, event: 'pass_migrate_failed', sensitiveValues: app.locals.sensitiveValues });
+}
 
 let shuttingDown = false;
 

@@ -203,15 +203,12 @@ export function createProcessService({ db, aiSettings, rewriteModes, callChat, p
       temperature: REWRITE_TEMPERATURE,
       onDelta: (delta) => live.append(jobId, delta)
     });
-    runTransaction(db, () => {
-      pointsService.consumePoints({
-        userId: selectJobOwner(db, jobId),
-        points,
-        relatedId: String(jobId),
-        note: ledgerNote({ chars, strategy, refine })
-      });
-      completeProcessingJob(db, { jobId, points, output });
-    });
+    await pointsService.charge({
+      userId: selectJobOwner(db, jobId),
+      points,
+      relatedId: String(jobId),
+      note: ledgerNote({ chars, strategy, refine })
+    }, () => completeProcessingJob(db, { jobId, points, output }));
     return output;
   }
 }

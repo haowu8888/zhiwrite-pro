@@ -55,10 +55,15 @@ async function loadPackages(context) {
   const data = await apiRequest('/api/recharge/packages');
   context.payment = data.payment || { configured: false, channels: [] };
   context.packages = data.packages;
+  context.pass = data.pass;
   renderPaymentAvailability(context);
 }
 
 function renderPackages(context) {
+  if (context.pass) {
+    context.nodes.packageList.innerHTML = renderPassShop(context.pass);
+    return;
+  }
   context.nodes.packageList.innerHTML = context.packages
     .map((item) => renderPackage(item, context))
     .join('');
@@ -89,6 +94,15 @@ function renderPaymentAvailability(context) {
   nodes.paymentMethodGroup.querySelectorAll('input[name="rechargeChannel"]').forEach((input) => {
     input.onchange = () => { context.selectedChannel = input.value; };
   });
+}
+
+// 接入通行证后在线购买积分在通行证账号中心，买到的积分直接到智写账户
+function renderPassShop(pass) {
+  return `<article class="package-card pass-shop">
+    <h3>在线购买积分</h3>
+    <p>支付宝 / 微信付款在 Haowu 通行证完成，积分自动到账，回到这里刷新即可。</p>
+    <a class="primary-btn" href="${escapeHtml(pass.shopUrl)}" target="_blank" rel="noopener noreferrer">去 Haowu 通行证购买</a>
+  </article>`;
 }
 
 // 在线支付可用时直接下单；否则引导去购买兑换码（没设购买链接就只展示价格）。

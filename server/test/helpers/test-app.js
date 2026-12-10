@@ -104,6 +104,7 @@ export function createTestApp(overrides = {}) {
     aiFetch,
     scholarFetch: overrides.scholarFetch || emptyScholarFetch,
     paymentFetch: overrides.paymentFetch || defaultPaymentFetch,
+    passFetch: overrides.passFetch,
     logger: overrides.logger || { info() {}, error() {} },
     now: overrides.now
   });

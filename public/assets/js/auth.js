@@ -3,6 +3,12 @@ import { showError as showErrorToast, toast } from './ui.js';
 
 export function createAuthController({ state, refreshAccount, setStatus, onAccountChange }) {
   const nodes = getAuthNodes();
+  // 接入 Haowu 通行证时登录、注册都在通行证完成：点登录直接跳过去，登录后回到当前页面
+  const passReady = apiRequest('/api/auth/config').then((data) => {
+    state.pass = data.pass;
+    return data.pass;
+  });
+  passReady.catch(showErrorToast);
 
   function applyUser(user, capabilities = { aiConfigured: true }) {
     state.user = user;
@@ -30,7 +36,12 @@ export function createAuthController({ state, refreshAccount, setStatus, onAccou
     nodes.error.classList.toggle('hidden', !message);
   }
 
-  function open() {
+  async function open() {
+    if (await passReady) {
+      const back = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      window.location.assign(`/auth/login?return=${encodeURIComponent(back)}`);
+      return;
+    }
     nodes.password.value = '';
     setFormError('');
     nodes.dialog.showModal();
@@ -73,7 +84,8 @@ export function createAuthController({ state, refreshAccount, setStatus, onAccou
   });
   nodes.registerBtn.addEventListener('click', () => submit('register').catch(showFormError));
   nodes.closeBtn.addEventListener('click', () => nodes.dialog.close());
-  nodes.openBtn.addEventListener('click', open);
+  nodes.openBtn.addEventListener('click', () => open().catch(showErrorToast));
+  showPassLoginError(setStatus);
   nodes.logoutBtn.addEventListener('click', () => logout().catch(showErrorToast));
   onUnauthorized(() => {
     if (!state.user) return;
@@ -83,6 +95,18 @@ export function createAuthController({ state, refreshAccount, setStatus, onAccou
   });
 
   return { loadMe, open };
+}
+
+// 通行证登录失败时带 loginError 跳回来：提示一次，并从地址栏去掉
+function showPassLoginError(setStatus) {
+  const params = new URLSearchParams(window.location.search);
+  const message = params.get('loginError');
+  if (!message) return;
+  params.delete('loginError');
+  const query = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+  setStatus(`登录失败：${message}`);
+  toast(`登录失败：${message}`, { tone: 'error' });
 }
 
 function accountStatus(user, aiConfigured) {
