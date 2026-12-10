@@ -10,10 +10,6 @@ export function createAdminRoutes({ adminService, config }) {
   // 导出给运营看，时间换成 EXPORT_TIME_ZONE 的本地时间。
   const createdAt = { key: 'createdAt', format: (value) => formatZonedDateTime(value, config.exportTimeZone) };
 
-  router.get('/recharge-orders', (req, res) => {
-    res.json(adminService.pageRechargeOrders(req.query));
-  });
-
   router.get('/summary', (req, res) => {
     res.json({ summary: adminService.getSummary() });
   });
@@ -28,20 +24,6 @@ export function createAdminRoutes({ adminService, config }) {
 
   router.get('/audit-logs', (req, res) => {
     res.json(adminService.pageAuditLogs(req.query));
-  });
-
-  router.get('/exports/recharge-orders.csv', (req, res) => {
-    sendCsv(res, 'recharge-orders.csv', toCsv(adminService.exportRechargeOrdersCsv(req.query), [
-      { key: 'orderNo' },
-      { key: 'email' },
-      { key: 'packageName' },
-      { key: 'amountCents' },
-      { key: 'points' },
-      { key: 'paymentMethod' },
-      { key: 'externalTradeNo' },
-      { key: 'status' },
-      createdAt
-    ]));
   });
 
   router.get('/exports/users.csv', (req, res) => {

@@ -1,8 +1,8 @@
 # 智写无忧 Pro：旧服务器（腾讯云，主机组 outline-server）上拉代码 → 后端测试 → 构建镜像 → 备份数据 → 发布 → 健康检查
-# 运行数据都在 target 目录下，重建容器不丢：data/（数据库 + 上传）、backups/（每次发布前的备份）、payments/（旧收款码）
+# 运行数据都在 target 目录下，重建容器不丢：data/（数据库 + 上传）、backups/（每次发布前的备份）
 #
 # 换服务器只改 deploy.hosts 和 deploy.target，其余来自部署环境（环境与主机 → 环境）的变量：
-#   ZHIWRITE_PUBLIC_URL   用户访问地址，如 https://write.example.com（必填；易支付回调地址由它拼出）
+#   ZHIWRITE_PUBLIC_URL   用户访问地址，如 https://write.example.com（必填；通行证登录回调地址由它拼出）
 #   ZHIWRITE_PORT         宿主机端口，只绑 127.0.0.1，由反向代理转发（必填）
 #   ZHIWRITE_TRUST_PROXY  反向代理层数，默认 1
 # 接入 Haowu 通行证：下面 env 里的 PASS_URL / PASS_CLIENT_ID + 部署环境的机密 ZHIWRITE_PASS_SECRET（应用密钥）；
@@ -80,7 +80,7 @@ stages:
               echo "$IMAGE" > image.txt
           - name: 发布前备份
             run: |
-              mkdir -p data backups payments
+              mkdir -p data backups
               if docker ps --format '{{.Names}}' | grep -qx zhiwrite; then
                 docker exec zhiwrite npm run backup
               else
@@ -101,7 +101,6 @@ stages:
                   volumes:
                     - ./data:/app/data
                     - ./backups:/app/backups
-                    - ./payments:/app/public/assets/payments
               EOF
               umask 077
               printf 'IMAGE=%s\nZHIWRITE_PORT=%s\n' "$IMAGE" "$ZHIWRITE_PORT" > .env

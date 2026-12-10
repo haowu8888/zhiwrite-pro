@@ -17,47 +17,31 @@ test('local admin can list users and point ledger', async () => {
   context.db.close();
 });
 
-test('retired manual approval and proof endpoints are not mounted', async () => {
+// 买积分和兑换码都在 Haowu 通行证账号中心，本站的下单、支付回调、兑换码和对应后台接口都已删除。
+const RETIRED_SELLING_ENDPOINTS = Object.freeze([
+  ['get', '/api/recharge/packages'],
+  ['get', '/api/recharge/orders'],
+  ['post', '/api/recharge/orders'],
+  ['get', '/api/payments/epay/notify'],
+  ['get', '/api/payments/epay/return'],
+  ['post', '/api/redeem'],
+  ['get', '/api/redeem/config'],
+  ['get', '/api/admin/recharge-orders'],
+  ['get', '/api/admin/exports/recharge-orders.csv'],
+  ['get', '/api/admin/recharge-packages'],
+  ['get', '/api/admin/payment-settings'],
+  ['get', '/api/admin/redeem/codes'],
+  ['post', '/api/admin/redeem/codes']
+]);
+
+test('retired recharge, payment and redeem endpoints are not mounted', async () => {
   const context = createTestApp();
   await loginUser(context);
 
-  const orderResponse = await request(context.app)
-    .post('/api/recharge/orders')
-    .send({ packageId: 'starter', paymentMethod: 'wechat' })
-    .expect(201);
-
-  await request(context.app)
-    .post(`/api/admin/recharge-orders/${orderResponse.body.order.id}/approve`)
-    .expect(404);
-
-  await request(context.app)
-    .get(`/api/admin/recharge-orders/${orderResponse.body.order.id}/proof`)
-    .expect(404);
-
-  context.db.close();
-});
-
-test('admin expired filter includes unpaid orders past expiry', async () => {
-  const context = createTestApp();
-  await loginUser(context);
-
-  const orderResponse = await request(context.app)
-    .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
-    .expect(201);
-
-  context.db.prepare(`
-    UPDATE recharge_orders
-    SET expires_at = '2000-01-01T00:00:00.000Z'
-    WHERE id = ?
-  `).run(orderResponse.body.order.id);
-
-  const response = await request(context.app)
-    .get('/api/admin/recharge-orders?status=expired')
-    .expect(200);
-
-  assert.equal(response.body.orders.length, 1);
-  assert.equal(response.body.orders[0].status, 'expired');
+  for (const [method, path] of RETIRED_SELLING_ENDPOINTS) {
+    const response = await request(context.app)[method](path).send({}).expect(404);
+    assert.equal(response.body.code, 'NOT_FOUND', `${method.toUpperCase()} ${path}`);
+  }
   context.db.close();
 });
 
@@ -69,7 +53,7 @@ test('admin summary reports operational counters', async () => {
 
   assert.equal(response.body.summary.users.total, 1);
   assert.equal(response.body.summary.points.totalBalance, 2);
-  assert.equal(response.body.summary.recharge.totalOrders, 0);
+  assert.equal(response.body.summary.recharge, undefined);
   assert.equal(response.body.summary.process.totalJobs, 0);
   context.db.close();
 });
@@ -140,30 +124,5 @@ test('admin pagination rejects invalid query values', async () => {
     .expect(400);
 
   assert.equal(response.body.code, 'BAD_REQUEST');
-  context.db.close();
-});
-
-test('admin recharge list returns payment method and external trade no', async () => {
-  const context = createTestApp();
-  await loginUser(context);
-
-  const order = await request(context.app)
-    .post('/api/recharge/orders')
-    .send({ packageId: 'starter', paymentMethod: 'alipay' })
-    .expect(201);
-
-  context.db.prepare(`
-    UPDATE recharge_orders
-    SET status = 'paid', external_trade_no = 'EPAY-987654'
-    WHERE id = ?
-  `).run(order.body.order.id);
-
-  const response = await request(context.app)
-    .get('/api/admin/recharge-orders?status=paid')
-    .expect(200);
-
-  assert.equal(response.body.orders.length, 1);
-  assert.equal(response.body.orders[0].paymentMethod, 'alipay');
-  assert.equal(response.body.orders[0].externalTradeNo, 'EPAY-987654');
   context.db.close();
 });

@@ -6,6 +6,7 @@ export function createAuthController({ state, refreshAccount, setStatus, onAccou
   // 接入 Haowu 通行证时登录、注册都在通行证完成：点登录直接跳过去，登录后回到当前页面
   const passReady = apiRequest('/api/auth/config').then((data) => {
     state.pass = data.pass;
+    refreshAccount();
     return data.pass;
   });
   passReady.catch(showErrorToast);

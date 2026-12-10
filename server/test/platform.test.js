@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { readFileSync } from 'node:fs';
 import { createTestApp, loginUser } from './helpers/test-app.js';
-import { expireRechargeOrders } from '../src/features/recharge/recharge.expire.js';
 import { maintainDatabase } from '../src/db/maintenance.js';
 
 test('security headers and request id are applied', async () => {
@@ -72,29 +71,6 @@ test('request logger records structured entries', async () => {
 
   assert.equal(logs.some((entry) => entry.event === 'request_completed'), true);
   assert.equal(typeof logs[0].requestId, 'string');
-  context.db.close();
-});
-
-test('expired recharge orders are persisted as expired', async () => {
-  const context = createTestApp();
-  await loginUser(context);
-  const order = await request(context.app)
-    .post('/api/recharge/orders')
-    .send({ packageId: 'starter' });
-
-  context.db.prepare(`
-    UPDATE recharge_orders
-    SET expires_at = '2000-01-01T00:00:00.000Z'
-    WHERE id = ?
-  `).run(order.body.order.id);
-
-  const changed = expireRechargeOrders(context.db);
-  const row = context.db
-    .prepare('SELECT status FROM recharge_orders WHERE id = ?')
-    .get(order.body.order.id);
-
-  assert.equal(changed, 1);
-  assert.equal(row.status, 'expired');
   context.db.close();
 });
 

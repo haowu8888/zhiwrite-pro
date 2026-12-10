@@ -29,7 +29,7 @@
       <span id="userEmail" class="account-email">未登录</span>
       <strong id="pointsBalance" class="balance">0 积分</strong>
       <button id="loginBtn" class="primary-btn">登录 / 注册</button>
-      <button id="rechargeBtn" class="ghost-btn">充值</button>
+      <button id="rechargeBtn" class="ghost-btn hidden" title="到 Haowu 通行证购买或兑换积分">充值</button>
       <button id="historyBtn" class="text-btn">历史</button>
       <button id="logoutBtn" class="text-btn hidden">退出</button>
     </div>
@@ -156,10 +156,7 @@
       <nav class="admin-nav" role="tablist" aria-label="后台功能" aria-orientation="vertical">
         <button id="adminTabOverview" role="tab" aria-selected="true" aria-controls="adminPanelOverview" data-admin-tab="overview">概况</button>
         <button id="adminTabUsers" role="tab" aria-selected="false" aria-controls="adminPanelUsers" data-admin-tab="users">用户</button>
-        <button id="adminTabOrders" role="tab" aria-selected="false" aria-controls="adminPanelOrders" data-admin-tab="orders">充值订单</button>
         <button id="adminTabLedger" role="tab" aria-selected="false" aria-controls="adminPanelLedger" data-admin-tab="ledger">积分流水</button>
-        <button id="adminTabRedeem" role="tab" aria-selected="false" aria-controls="adminPanelRedeem" data-admin-tab="redeem">兑换码</button>
-        <button id="adminTabPackages" role="tab" aria-selected="false" aria-controls="adminPanelPackages" data-admin-tab="packages">套餐与支付</button>
         <button id="adminTabAi" role="tab" aria-selected="false" aria-controls="adminPanelAi" data-admin-tab="ai">AI 模型</button>
         <button id="adminTabModes" role="tab" aria-selected="false" aria-controls="adminPanelModes" data-admin-tab="modes">改写模式</button>
         <button id="adminTabAudit" role="tab" aria-selected="false" aria-controls="adminPanelAudit" data-admin-tab="audit">审计日志</button>
@@ -187,30 +184,6 @@
           <button id="adminUsersNext" class="ghost-btn">下一页</button>
         </div>
       </section>
-      <section id="adminPanelOrders" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabOrders" data-admin-panel="orders">
-        <div class="admin-panel-head">
-          <h2>充值订单</h2>
-          <button id="exportOrdersBtn" class="ghost-btn">导出订单 CSV</button>
-        </div>
-        <div class="admin-filters">
-          <input id="adminOrderEmail" name="adminOrderEmail" type="email" autocomplete="off" spellcheck="false" placeholder="按账户筛选">
-          <select id="adminOrderStatus" name="adminOrderStatus" aria-label="订单状态">
-            <option value="">全部状态</option>
-            <option value="pending_payment">待支付</option>
-            <option value="paid">已支付</option>
-            <option value="expired">已过期</option>
-            <option value="approved">旧版已通过</option>
-            <option value="rejected">旧版已拒绝</option>
-          </select>
-          <button id="adminFilterBtn" class="ghost-btn">筛选</button>
-        </div>
-        <div id="adminOrders" class="order-list"></div>
-        <div class="page-controls">
-          <button id="adminOrdersPrev" class="ghost-btn">上一页</button>
-          <span id="adminOrdersPage">第 1 页 / 共 0 条</span>
-          <button id="adminOrdersNext" class="ghost-btn">下一页</button>
-        </div>
-      </section>
       <section id="adminPanelLedger" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabLedger" data-admin-panel="ledger">
         <div class="admin-panel-head">
           <h2>积分流水</h2>
@@ -234,116 +207,6 @@
           <span id="adminLedgerPage">第 1 页 / 共 0 条</span>
           <button id="adminLedgerNext" class="ghost-btn">下一页</button>
         </div>
-      </section>
-      <section id="adminPanelRedeem" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabRedeem" data-admin-panel="redeem">
-        <section class="ai-settings" aria-labelledby="redeemAdminTitle">
-          <div class="section-head">
-            <h3 id="redeemAdminTitle">兑换码（卡密）</h3>
-            <span id="redeemAdminState" class="state-badge">读取中</span>
-          </div>
-          <p class="form-hint">把兑换码放到闲鱼、淘宝或发卡平台上卖，用户在「充值」里输入兑换码，积分立即到账，每个码只能用一次。服务器只保存兑换码的摘要，<strong>明文只在生成时显示这一次</strong>，生成后请马上复制或下载保存。</p>
-          <form id="redeemSettingsForm" class="ai-settings-form" novalidate>
-            <label for="redeemPurchaseUrl" class="span-all">购买链接（选填，显示在用户的充值窗口里）
-              <input id="redeemPurchaseUrl" name="purchaseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://你的店铺或商品链接">
-            </label>
-            <p id="redeemSettingsResult" class="ai-settings-result hidden" aria-live="polite"></p>
-            <div class="button-row">
-              <button id="redeemSettingsSaveBtn" type="submit" class="primary-btn">保存链接</button>
-            </div>
-          </form>
-          <form id="redeemGenerateForm" class="ai-settings-form three-cols" novalidate>
-            <label for="redeemPackagePreset" class="span-all">按套餐填写（选填）
-              <select id="redeemPackagePreset" name="packagePreset"><option value="">自定义积分</option></select>
-            </label>
-            <label for="redeemPoints">每张积分
-              <input id="redeemPoints" name="points" type="number" inputmode="numeric" min="1" max="10000" step="1" value="10">
-            </label>
-            <label for="redeemCount">生成数量（最多 200）
-              <input id="redeemCount" name="count" type="number" inputmode="numeric" min="1" max="200" step="1" value="10">
-            </label>
-            <label for="redeemNote">批次备注（选填）
-              <input id="redeemNote" name="note" maxlength="50" autocomplete="off" placeholder="例如 闲鱼 9.9 元入门包">
-            </label>
-            <p id="redeemGenerateResult" class="ai-settings-result hidden" aria-live="polite"></p>
-            <div class="button-row">
-              <button id="redeemGenerateBtn" type="submit" class="primary-btn">生成兑换码</button>
-            </div>
-          </form>
-          <div id="redeemOutput" class="payment-panel hidden">
-            <p id="redeemOutputInfo"></p>
-            <textarea id="redeemOutputCodes" readonly rows="6" spellcheck="false" aria-label="本批兑换码"></textarea>
-            <div class="button-row">
-              <button id="redeemCopyBtn" type="button" class="ghost-btn">复制全部</button>
-              <button id="redeemDownloadBtn" type="button" class="ghost-btn">下载 TXT</button>
-            </div>
-          </div>
-          <div class="admin-filters">
-            <input id="redeemKeyword" name="redeemKeyword" autocomplete="off" spellcheck="false" placeholder="按批次号、备注或尾号筛选">
-            <select id="redeemStatusFilter" name="redeemStatusFilter" aria-label="兑换码状态">
-              <option value="">全部状态</option>
-              <option value="active">未使用</option>
-              <option value="redeemed">已兑换</option>
-              <option value="disabled">已作废</option>
-            </select>
-            <button id="redeemFilterBtn" class="ghost-btn">筛选</button>
-          </div>
-          <div id="redeemCodes" class="order-list"></div>
-          <div class="page-controls">
-            <button id="redeemPrev" class="ghost-btn">上一页</button>
-            <span id="redeemPage">第 1 页 / 共 0 条</span>
-            <button id="redeemNext" class="ghost-btn">下一页</button>
-          </div>
-        </section>
-      </section>
-      <section id="adminPanelPackages" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabPackages" data-admin-panel="packages">
-        <section class="ai-settings" aria-labelledby="packagesAdminTitle">
-          <div class="section-head">
-            <h3 id="packagesAdminTitle">充值套餐</h3>
-            <span id="packagesAdminState" class="state-badge">读取中</span>
-          </div>
-          <p class="form-hint">用户在充值窗口看到的价目表，在线支付也按这里的价格下单，已经下的订单不受影响。卖兑换码时，发卡平台上的售价请和这里保持一致。最多 6 个套餐。</p>
-          <form id="packagesForm" class="ai-settings-form packages-form" novalidate>
-            <div id="packagesRows" class="package-rows span-all"></div>
-            <p id="packagesResult" class="ai-settings-result hidden" aria-live="polite"></p>
-            <div class="button-row">
-              <button id="packagesAddBtn" type="button" class="ghost-btn">添加套餐</button>
-              <button id="packagesSaveBtn" type="submit" class="primary-btn">保存套餐</button>
-            </div>
-          </form>
-        </section>
-        <section class="ai-settings" aria-labelledby="paymentSettingsTitle">
-          <div class="section-head">
-            <h3 id="paymentSettingsTitle">在线支付（易支付）</h3>
-            <span id="paymentSettingsState" class="state-badge">读取中</span>
-          </div>
-          <p class="form-hint">兼容标准彩虹易支付 MD5 协议。配置后用户无需上传截图，扫码付款自动到账。商户密钥只保存在服务器，页面上只显示尾号。</p>
-          <form id="paymentSettingsForm" class="ai-settings-form" novalidate>
-            <label for="paymentGatewayUrl">网关地址
-              <input id="paymentGatewayUrl" name="gatewayUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://pay.example.com">
-            </label>
-            <label for="paymentPid">商户 ID（PID）
-              <input id="paymentPid" name="pid" autocomplete="off" spellcheck="false" placeholder="例如 1001">
-            </label>
-            <label for="paymentKey">商户密钥（Key）
-              <input id="paymentKey" name="key" type="password" autocomplete="new-password" spellcheck="false" placeholder="易支付商户密钥">
-            </label>
-            <label for="paymentPublicUrl">站点公网地址（选填，留空默认使用 APP_ORIGIN）
-              <input id="paymentPublicUrl" name="publicUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-domain.com">
-            </label>
-            <div class="checkbox-row">
-              <span>启用渠道</span>
-              <label class="checkbox-item"><input id="paymentChannelWechat" type="checkbox" checked> 微信支付</label>
-              <label class="checkbox-item"><input id="paymentChannelAlipay" type="checkbox" checked> 支付宝</label>
-            </div>
-            <p id="paymentCallbackHint" class="form-hint"></p>
-            <p id="paymentSettingsResult" class="ai-settings-result hidden" aria-live="polite"></p>
-            <div class="button-row">
-              <button id="paymentClearBtn" type="button" class="text-btn">停用支付</button>
-              <button id="paymentTestBtn" type="button" class="ghost-btn">测试连接</button>
-              <button id="paymentSaveBtn" type="submit" class="primary-btn">保存设置</button>
-            </div>
-          </form>
-        </section>
       </section>
       <section id="adminPanelAi" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabAi" data-admin-panel="ai">
         <section class="ai-settings" aria-labelledby="aiSettingsTitle">
@@ -448,41 +311,6 @@
         <button id="registerSubmitBtn" type="button" class="ghost-btn">注册新账号</button>
       </div>
     </form>
-  </dialog>
-
-  <dialog id="rechargeDialog" class="dialog">
-    <div class="dialog-panel wide">
-      <div class="dialog-title">
-        <h2>充值积分</h2>
-        <button id="closeRechargeBtn" class="text-btn">关闭</button>
-      </div>
-      <section class="redeem-panel" aria-labelledby="redeemTitle">
-        <h3 id="redeemTitle">兑换码充值</h3>
-        <form id="redeemForm" class="redeem-form" novalidate>
-          <input id="redeemCodeInput" name="redeemCode" autocomplete="off" spellcheck="false" maxlength="40" aria-label="兑换码" placeholder="XXXX-XXXX-XXXX-XXXX">
-          <button id="redeemSubmitBtn" type="submit" class="primary-btn">兑换</button>
-        </form>
-        <p id="redeemPurchaseHint" class="form-hint hidden">还没有兑换码？<a id="redeemPurchaseLink" target="_blank" rel="noopener noreferrer">去购买</a>，付款后会收到兑换码。</p>
-      </section>
-      <section class="online-pay" aria-labelledby="packageTitle">
-        <h3 id="packageTitle">套餐价格</h3>
-        <div id="paymentMethodRow" class="channel-picker hidden">
-          <span>支付方式</span>
-          <div id="paymentMethodGroup" class="channel-options" role="radiogroup" aria-label="支付方式"></div>
-        </div>
-        <div id="packageList" class="package-grid"></div>
-      </section>
-      <div id="paymentPanel" class="payment-panel hidden">
-        <h3>待完成支付</h3>
-        <p id="orderInfo"></p>
-        <p class="form-hint">请在收银台页面扫码完成付款，支付成功后积分会自动到账。</p>
-        <div class="button-row">
-          <a id="openPayLink" class="primary-btn" target="_blank" rel="noopener noreferrer">前往收银台付款</a>
-          <button id="syncOrderBtn" type="button" class="ghost-btn">我已付款，刷新状态</button>
-        </div>
-      </div>
-      <div id="orderList" class="order-list"></div>
-    </div>
   </dialog>
 
   <dialog id="historyDialog" class="dialog">

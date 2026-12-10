@@ -7,7 +7,11 @@ import { expect } from 'playwright/test';
 import { createTestApp, TEST_USER_EMAIL } from '../server/test/helpers/test-app.js';
 
 const TEST_TIMEOUT_MS = 30000;
-const EXPIRED_AT = '2000-01-01T00:00:00.000Z';
+const PASS_URL = 'https://pass.test';
+const PASS_CONFIG = Object.freeze({ url: PASS_URL, clientId: 'zhiwrite', clientSecret: 's3cret' });
+const PASS_USER_ID = 100;
+const INITIAL_POINTS = 2;
+const PASS_TOPPED_UP_POINTS = 30;
 let browser;
 
 before(async () => {
@@ -17,13 +21,24 @@ after(async () => {
   await browser?.close();
 });
 
-async function createHarness(t, { paymentFetch } = {}) {
+// 假的 Haowu 通行证：只回答查余额，余额取 wallet.balance
+function fakePassFetch(wallet) {
+  return async (url, init) => {
+    const { pathname } = new URL(url);
+    if (init.method === 'GET' && pathname === `/api/apps/v1/users/${PASS_USER_ID}`) {
+      return Response.json({ user: {}, balance: wallet.balance });
+    }
+    return Response.json({ error: { code: 'NOT_FOUND', message: pathname } }, { status: 404 });
+  };
+}
+
+async function createHarness(t, { passWallet } = {}) {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const context = createTestApp({
-    config: { appOrigin: baseUrl },
-    paymentFetch,
+    config: { appOrigin: baseUrl, ...(passWallet ? { pass: PASS_CONFIG } : {}) },
+    passFetch: passWallet ? fakePassFetch(passWallet) : undefined,
     aiFetch: async (_url, options) => ({
       ok: true,
       status: 200,
@@ -32,12 +47,15 @@ async function createHarness(t, { paymentFetch } = {}) {
       } }] })
     })
   });
+  if (passWallet) {
+    context.db.prepare('UPDATE users SET pass_user_id = ? WHERE id = ?').run(PASS_USER_ID, context.user.id);
+  }
   server.on('request', context.app);
   const browserContext = await browser.newContext();
   await browserContext.addInitScript(() => {
-    window.__openedPayUrls = [];
-    window.open = (url) => {
-      window.__openedPayUrls.push(String(url));
+    window.__openedUrls = [];
+    window.open = (...args) => {
+      window.__openedUrls.push(args.map(String));
       return null;
     };
   });
@@ -55,27 +73,6 @@ async function createHarness(t, { paymentFetch } = {}) {
 async function openPage({ page, baseUrl }) {
   await page.goto(baseUrl);
   await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
-}
-
-async function createOrder({ app }) {
-  const response = await request(app).post('/api/recharge/orders')
-    .send({ packageId: 'starter', paymentMethod: 'wechat' }).expect(201);
-  return response.body.order;
-}
-
-function expireOrder({ db }, orderId) {
-  db.prepare('UPDATE recharge_orders SET expires_at = ? WHERE id = ?').run(EXPIRED_AT, orderId);
-}
-
-async function createInactiveOrders(context) {
-  const expired = await createOrder(context);
-  expireOrder(context, expired.id);
-  const paid = await createOrder(context);
-  context.db.prepare("UPDATE recharge_orders SET status = 'paid', external_trade_no = 'PAID-1' WHERE id = ?")
-    .run(paid.id);
-  const legacyRejected = await createOrder(context);
-  context.db.prepare("UPDATE recharge_orders SET status = 'rejected', reject_reason = '历史拒绝' WHERE id = ?")
-    .run(legacyRejected.id);
 }
 
 test('history retry restores server source and rewrite options after another job',
@@ -112,51 +109,33 @@ test('history retry restores server source and rewrite options after another job
     await expect(page.locator('#diffOutput .diff-token').first()).not.toHaveClass(/changed/);
   });
 
-test('refresh restores pending order checkout while inactive orders have no continue action',
-  { timeout: TEST_TIMEOUT_MS }, async (t) => {
-    let remotePaid = false;
-    const context = await createHarness(t, {
-      paymentFetch: async () => ({
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify(remotePaid
-          ? { code: 1, status: 1, money: '9.90', trade_no: 'SYNC-UI-1', type: 'wxpay' }
-          : { code: 1, status: 0 })
-      })
-    });
-    const { page, app } = context;
-    const pending = await createOrder(context);
-    await createInactiveOrders(context);
-    await openPage(context);
-    await page.reload();
-    await expect(page.locator('#statusLine')).toHaveText(`已登录 ${TEST_USER_EMAIL}，可以开始处理文本。`);
-    await page.locator('#rechargeBtn').click();
-    await expect(page.locator('#orderList [data-action="continue"]')).toHaveCount(1);
-    await page.locator(`[data-action="continue"][data-order-id="${pending.id}"]`).click();
-    await expect(page.locator('#paymentPanel')).toBeVisible();
-    await expect(page.locator('#orderInfo')).toContainText(pending.orderNo);
-    const href = await page.locator('#openPayLink').getAttribute('href');
-    assert.match(href, /\/submit\.php\?/);
-    remotePaid = true;
-    await page.locator('#syncOrderBtn').click();
-    await expect(page.locator('#paymentPanel')).toBeHidden();
-    await expect(page.locator('#pointsBalance')).toHaveText('12 积分');
-    await expect(page.locator('#orderList [data-action="continue"]')).toHaveCount(0);
-    const orders = await request(app).get('/api/recharge/orders').expect(200);
-    const settled = orders.body.orders.find((order) => order.id === pending.id);
-    assert.equal(settled.status, 'paid');
-  });
+test('local accounts have no recharge entry', { timeout: TEST_TIMEOUT_MS }, async (t) => {
+  const context = await createHarness(t);
+  await openPage(context);
+  await expect(context.page.locator('#pointsBalance')).toHaveText(`${INITIAL_POINTS} 积分`);
+  await expect(context.page.locator('#rechargeBtn')).toBeHidden();
+});
 
-test('continuing an expired order is blocked by the server and shows an error toast',
+test('recharge opens the Haowu Pass shop in a new tab and refreshes the balance after returning',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
-    const context = await createHarness(t);
+    const wallet = { balance: INITIAL_POINTS };
+    const context = await createHarness(t, { passWallet: wallet });
     const { page } = context;
-    const pending = await createOrder(context);
+    let balanceRequests = 0;
+    page.on('request', (req) => {
+      if (new URL(req.url()).pathname === '/api/points/balance') balanceRequests += 1;
+    });
     await openPage(context);
-    await page.locator('#rechargeBtn').click();
-    await expect(page.locator(`[data-action="continue"][data-order-id="${pending.id}"]`)).toBeVisible();
-    expireOrder(context, pending.id);
-    await page.locator(`[data-action="continue"][data-order-id="${pending.id}"]`).click();
-    await expect(page.locator('#toastRegion .toast-error')).toContainText('已过期或不可继续支付');
-    await expect(page.locator('#paymentPanel')).toBeHidden();
+    await expect(page.locator('#pointsBalance')).toHaveText(`${INITIAL_POINTS} 积分`);
+    const rechargeBtn = page.locator('#rechargeBtn');
+    await expect(rechargeBtn).toBeVisible();
+
+    wallet.balance = PASS_TOPPED_UP_POINTS;
+    // 没点过充值时回到页面不查余额
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await rechargeBtn.click();
+    assert.deepEqual(await page.evaluate(() => window.__openedUrls), [[`${PASS_URL}/#shop`, '_blank', 'noopener']]);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#pointsBalance')).toHaveText(`${PASS_TOPPED_UP_POINTS} 积分`);
+    assert.equal(balanceRequests, 1);
   });

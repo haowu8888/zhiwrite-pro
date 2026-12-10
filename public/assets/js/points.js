@@ -6,6 +6,7 @@ export function createPointsController({ state, setStatus, onAccountRender }) {
   const adminBtn = document.getElementById('adminBtn');
   const loginBtn = document.getElementById('loginBtn');
   const logoutBtn = document.getElementById('logoutBtn');
+  const rechargeBtn = document.getElementById('rechargeBtn');
   const estimateBadge = document.getElementById('estimateBadge');
   let estimateController = null;
 
@@ -16,6 +17,8 @@ export function createPointsController({ state, setStatus, onAccountRender }) {
     adminBtn.classList.toggle('hidden', user?.role !== 'admin');
     loginBtn.classList.toggle('hidden', Boolean(user));
     logoutBtn.classList.toggle('hidden', !user);
+    // 充值只在 Haowu 通行证里做；本站账号模式没有充值入口
+    rechargeBtn.classList.toggle('hidden', !state.pass);
     onAccountRender?.();
   }
 

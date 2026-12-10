@@ -65,25 +65,6 @@ test('history can be filtered and retried from saved input', async () => {
   context.db.close();
 });
 
-test('admin can export recharge orders as csv', async () => {
-  const context = createTestApp();
-  await loginUser(context);
-
-  await request(context.app)
-    .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
-    .expect(201);
-
-  const response = await request(context.app)
-    .get('/api/admin/exports/recharge-orders.csv')
-    .expect(200);
-
-  assert.match(response.headers['content-type'], /text\/csv/);
-  assert.match(response.text, /orderNo,email,packageName/);
-  assert.match(response.text, new RegExp(TEST_USER_EMAIL));
-  context.db.close();
-});
-
 test('csv exports show times in the configured time zone', async () => {
   const context = createTestApp();
   await loginUser(context);

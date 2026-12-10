@@ -46,7 +46,6 @@ test('admin frontend exposes paginated list controls', () => {
   const html = readFileSync('public/index.html', 'utf8');
   const adminJs = readFileSync('public/assets/js/admin.js', 'utf8');
 
-  assert.match(html, /id="adminOrdersNext"/);
   assert.match(html, /id="adminUsersNext"/);
   assert.match(html, /id="adminLedgerNext"/);
   assert.match(adminJs, /PAGE_SIZE/);
@@ -54,17 +53,18 @@ test('admin frontend exposes paginated list controls', () => {
   assert.match(adminJs, /limit/);
 });
 
-test('recharge flow exposes automatic epay checkout controls without proof upload', () => {
+test('recharge button sends users to the Haowu Pass shop and local selling UI is gone', () => {
   const html = readFileSync('public/index.html', 'utf8');
-  const rechargeJs = readFileSync('public/assets/js/recharge.js', 'utf8');
+  const passShopJs = readFileSync('public/assets/js/pass-shop.js', 'utf8');
 
-  assert.match(html, /id="paymentMethodGroup"/);
-  assert.match(html, /id="openPayLink"/);
-  assert.match(html, /id="syncOrderBtn"/);
-  assert.match(html, /id="paymentSettingsForm"/);
-  assert.doesNotMatch(html, /id="proofInput"/);
-  assert.doesNotMatch(html, /id="uploadProofBtn"/);
-  assert.match(rechargeJs, /\/api\/recharge\/orders\/\$\{orderId\}\/sync/);
+  assert.match(html, /id="rechargeBtn" class="ghost-btn hidden"/);
+  for (const id of ['rechargeDialog', 'redeemForm', 'adminTabOrders', 'adminTabRedeem', 'adminTabPackages',
+    'paymentSettingsForm']) {
+    assert.doesNotMatch(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(passShopJs, /window\.open\(state\.pass\.shopUrl, '_blank', 'noopener'\)/);
+  assert.match(passShopJs, /addEventListener\('focus'/);
+  assert.match(passShopJs, /points\.refreshBalance\(\)/);
 });
 
 test('frontend exposes process options and accessibility affordances', () => {

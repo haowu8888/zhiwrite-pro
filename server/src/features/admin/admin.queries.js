@@ -1,54 +1,5 @@
 import { badRequest } from '../../shared/errors.js';
 
-export const ORDER_STATUS_SQL = `
-  CASE
-    WHEN o.status IN ('pending_payment', 'proof_uploaded')
-      AND o.expires_at IS NOT NULL
-      AND julianday(o.expires_at) < julianday('now')
-    THEN 'expired'
-    ELSE o.status
-  END
-`;
-
-export function listRechargeOrders(db, filters = {}) {
-  const { where, params } = buildOrderFilters(filters);
-  return db.prepare(buildRechargeOrdersSql(where)).all(...params);
-}
-
-export function pageRechargeOrders(db, filters = {}) {
-  const { where, params } = buildOrderFilters(filters);
-  return selectPage(db, {
-    rowsSql: buildRechargeOrdersSql(where),
-    countSql: buildRechargeOrdersCountSql(where),
-    params,
-    filters,
-    itemKey: 'orders'
-  });
-}
-
-function buildRechargeOrdersSql(where) {
-  return `
-    SELECT o.id, o.order_no AS orderNo, u.email, o.package_name AS packageName,
-      o.amount_cents AS amountCents, o.points, o.payment_method AS paymentMethod,
-      o.external_trade_no AS externalTradeNo, ${ORDER_STATUS_SQL} AS status,
-      o.paid_at AS paidAt, o.expires_at AS expiresAt,
-      o.created_at AS createdAt
-    FROM recharge_orders o
-    JOIN users u ON u.id = o.user_id
-    ${where}
-    ORDER BY o.id DESC
-  `;
-}
-
-function buildRechargeOrdersCountSql(where) {
-  return `
-    SELECT COUNT(*) AS total
-    FROM recharge_orders o
-    JOIN users u ON u.id = o.user_id
-    ${where}
-  `;
-}
-
 export function listUsers(db, filters = {}) {
   const { where, params } = buildUserFilters(filters);
   return db.prepare(buildUsersSql(where)).all(...params);
@@ -132,20 +83,6 @@ export function pageAuditLogs(db, filters = {}) {
   });
 }
 
-function buildOrderFilters(filters) {
-  const conditions = [];
-  const params = [];
-  if (filters.status) {
-    conditions.push(`${ORDER_STATUS_SQL} = ?`);
-    params.push(filters.status);
-  }
-  if (filters.email) {
-    conditions.push('u.email LIKE ?');
-    params.push(`%${String(filters.email).toLowerCase()}%`);
-  }
-  return buildWhere(conditions, params);
-}
-
 function buildUserFilters(filters) {
   const conditions = [];
   const params = [];
@@ -177,7 +114,7 @@ function buildWhere(conditions, params) {
   };
 }
 
-export function selectPage(db, { rowsSql, countSql, params, filters, itemKey }) {
+function selectPage(db, { rowsSql, countSql, params, filters, itemKey }) {
   const pagination = parsePagination(filters);
   const rows = db.prepare(`${rowsSql} LIMIT ? OFFSET ?`).all(
     ...params,

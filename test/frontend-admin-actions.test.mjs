@@ -79,25 +79,6 @@ test('deduction with a suggested reason updates the ledger and shows a toast',
     assert.deepEqual({ ...row }, { points: -1, note: '误充值扣回' });
   });
 
-test('admin can save and test epay payment settings from the admin panel',
-  { timeout: TEST_TIMEOUT_MS }, async (t) => {
-    const { page, db } = await openAdmin(t);
-    await page.locator('#adminTabPackages').click();
-    await expect(page.locator('#paymentSettingsState')).not.toHaveText('读取中');
-    await page.locator('#paymentGatewayUrl').fill('https://pay.browser.test');
-    await page.locator('#paymentPid').fill('3030');
-    await page.locator('#paymentKey').fill('browser-epay-secret-7777');
-    await page.locator('#paymentTestBtn').click();
-    await expect(page.locator('#paymentSettingsResult')).toContainText('连接成功');
-    await page.locator('#paymentSaveBtn').click();
-    await expect(page.locator('#toastRegion .toast-success')).toContainText('在线支付配置已保存');
-    await expect(page.locator('#paymentKey')).toHaveValue('');
-    const saved = JSON.parse(db.prepare("SELECT value_json FROM app_settings WHERE key = 'payment'").get().value_json);
-    assert.equal(saved.gatewayUrl, 'https://pay.browser.test');
-    assert.equal(saved.pid, '3030');
-    assert.equal(saved.key, 'browser-epay-secret-7777');
-  });
-
 test('password reset can generate a visible random password',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const { page, rawApp } = await openAdmin(t);

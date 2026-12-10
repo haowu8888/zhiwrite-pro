@@ -5,21 +5,6 @@ const JOB_STATUS = Object.freeze({
   partial: '部分完成'
 });
 
-const ORDER_STATUS = Object.freeze({
-  pending_payment: '待支付',
-  paid: '已支付',
-  proof_uploaded: '旧版待审',
-  expired: '已过期',
-  approved: '已通过',
-  rejected: '已拒绝'
-});
-
-const PAYMENT_METHOD = Object.freeze({
-  wechat: '微信支付',
-  alipay: '支付宝',
-  unknown: '—'
-});
-
 const LEDGER_TYPE = Object.freeze({
   grant: '赠送',
   recharge: '充值',
@@ -33,6 +18,7 @@ const ROLE = Object.freeze({
   admin: '管理员'
 });
 
+// 已下线功能（人工充值审核、在线支付、兑换码）的动作名保留，旧审计日志仍按中文显示。
 const AUDIT_ACTION = Object.freeze({
   recharge_approved: '充值通过',
   recharge_rejected: '充值拒绝',
@@ -45,12 +31,6 @@ const AUDIT_ACTION = Object.freeze({
   redeem_codes_generated: '生成兑换码',
   redeem_code_disabled: '作废兑换码',
   rewrite_modes_updated: '修改改写模式'
-});
-
-const REDEEM_STATUS = Object.freeze({
-  active: '未使用',
-  redeemed: '已兑换',
-  disabled: '已作废'
 });
 
 const PAPER_STATUS = Object.freeze({
@@ -74,11 +54,8 @@ function labelFrom(labels) {
 }
 
 export const jobStatusLabel = labelFrom(JOB_STATUS);
-export const orderStatusLabel = labelFrom(ORDER_STATUS);
-export const paymentMethodLabel = labelFrom(PAYMENT_METHOD);
 export const ledgerTypeLabel = labelFrom(LEDGER_TYPE);
 export const roleLabel = labelFrom(ROLE);
 export const auditActionLabel = labelFrom(AUDIT_ACTION);
-export const redeemStatusLabel = labelFrom(REDEEM_STATUS);
 export const paperStatusLabel = labelFrom(PAPER_STATUS);
 export const paperTypeLabel = labelFrom(PAPER_TYPE);

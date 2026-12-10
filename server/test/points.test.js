@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext } from './helpers/test-app.js';
 import { createPointsService } from '../src/features/points/points.service.js';
+import { topUpHint } from '../src/features/points/top-up-hint.js';
 
 test('points ledger updates balance transactionally', () => {
   const { db } = createTestContext();
@@ -11,7 +12,7 @@ test('points ledger updates balance transactionally', () => {
     VALUES ('u@example.com', 'user', 0)
   `).run().lastInsertRowid;
 
-  points.creditPoints({ userId, points: 10, type: 'recharge', relatedId: 'r1', note: 'test' });
+  points.adjustPoints({ userId, points: 10, relatedId: 'admin:1', note: 'test' });
   points.consumePoints({ userId, points: 3, relatedId: 'j1', note: 'process' });
 
   assert.equal(points.getBalance(userId), 7);
@@ -23,7 +24,7 @@ test('points ledger updates balance transactionally', () => {
   assert.deepEqual(
     ledger,
     [
-      { type: 'recharge', points: 10, balance_after: 10 },
+      { type: 'adjust', points: 10, balance_after: 10 },
       { type: 'consume', points: -3, balance_after: 7 }
     ]
   );
@@ -45,4 +46,9 @@ test('points consumption cannot overdraft balance', () => {
   );
 
   db.close();
+});
+
+test('top-up hint points to Haowu Pass when integrated and to the admin otherwise', () => {
+  assert.equal(topUpHint({ url: 'https://pass.example.test' }), '到 Haowu 通行证购买或兑换积分');
+  assert.equal(topUpHint(null), '联系管理员补充积分');
 });

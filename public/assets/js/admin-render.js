@@ -1,24 +1,5 @@
-import { escapeHtml, formatDateTime, formatMoney } from './api.js';
-import {
-  auditActionLabel,
-  ledgerTypeLabel,
-  orderStatusLabel,
-  paymentMethodLabel,
-  roleLabel
-} from './labels.js';
-
-export function renderOrder(order) {
-  return `<tr>
-    <td>${escapeHtml(order.orderNo)}</td>
-    <td>${escapeHtml(order.email)}</td>
-    <td>${formatMoney(order.amountCents)} 元 / ${order.points} 积分</td>
-    <td>${escapeHtml(paymentMethodLabel(order.paymentMethod))}</td>
-    <td>${escapeHtml(orderStatusLabel(order.status))}</td>
-    <td>${escapeHtml(order.externalTradeNo || '—')}</td>
-    ${renderTimeCell(order.createdAt)}
-    ${renderTimeCell(order.paidAt)}
-  </tr>`;
-}
+import { escapeHtml, formatDateTime } from './api.js';
+import { auditActionLabel, ledgerTypeLabel, roleLabel } from './labels.js';
 
 export function renderUser(user) {
   return `<tr>
@@ -64,14 +45,10 @@ export function renderAudit(item) {
 }
 
 export function renderSummary(summary) {
-  const recharge = summary.recharge.byStatus;
   const process = summary.process.byStatus;
-  const paidCount = (recharge.paid || 0) + (recharge.approved || 0);
   return [
     renderMetric('用户数', summary.users.total),
     renderMetric('积分池', summary.points.totalBalance),
-    renderMetric('已付订单', paidCount),
-    renderMetric('待付订单', recharge.pending_payment || 0),
     renderMetric('AI 成功', process.succeeded || 0),
     renderMetric('AI 成功率', `${Math.round((summary.process.successRate || 0) * 100)}%`),
     renderMetric('平均耗时', `${summary.process.averageDurationMs || 0}ms`),

@@ -12,7 +12,10 @@ import {
 } from './paper.repository.js';
 
 /** 论文的后台任务：生成大纲、逐章写作。任务在进程内执行，重启后由 recoverInterruptedPapers 收尾。 */
-export function createPaperWriter({ db, callChat, pointsService, findReferences, live, logger, sensitiveValues }) {
+export function createPaperWriter({
+  db, callChat, pointsService, findReferences, live, logger, sensitiveValues, topUpHint
+}) {
+  if (!topUpHint) throw new Error('缺少 topUpHint，积分不足时无法提示用户去哪补充');
   const pending = new Set();
 
   function track(paperId, task) {
@@ -79,7 +82,7 @@ export function createPaperWriter({ db, callChat, pointsService, findReferences,
     const section = sections[index];
     const needed = pointsForChars(paper.writtenChars + section.targetChars) - paper.chargedPoints;
     if (pointsService.getBalance(userId) < needed) {
-      pause(paperId, `积分不足：写第 ${index + 1} 章预计还需 ${needed} 积分，充值后点「继续生成」`);
+      pause(paperId, `积分不足：写第 ${index + 1} 章预计还需 ${needed} 积分，${topUpHint}后点「继续生成」`);
       return false;
     }
     markSection(db, { sectionId: section.id, status: 'writing' });

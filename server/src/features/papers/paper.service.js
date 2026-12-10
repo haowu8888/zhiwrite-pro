@@ -14,11 +14,12 @@ import {
 } from './paper.repository.js';
 
 export function createPaperService({
-  db, aiSettings, callChat, pointsService, findReferences, logger = consoleLogger
+  db, aiSettings, callChat, pointsService, findReferences, topUpHint, logger = consoleLogger
 }) {
   const live = createPaperLive();
   const writer = createPaperWriter({
-    db, callChat, pointsService, findReferences, live, logger, sensitiveValues: () => aiSettings.sensitiveValues()
+    db, callChat, pointsService, findReferences, live, logger, topUpHint,
+    sensitiveValues: () => aiSettings.sensitiveValues()
   });
 
   function requireOutlineReady(userId, paperId) {

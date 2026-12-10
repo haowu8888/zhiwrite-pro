@@ -6,7 +6,7 @@ import { requireNodes } from './settings-form.js';
 export function createPaperEstimate({ state }) {
   const nodes = requireNodes({ chars: 'paperChars', output: 'paperEstimate' });
   const render = () => {
-    const { html, short } = describeEstimate(nodes.chars, state.user);
+    const { html, short } = describeEstimate(nodes.chars, state);
     nodes.output.innerHTML = html;
     nodes.output.classList.toggle('is-short', short);
   };
@@ -15,7 +15,7 @@ export function createPaperEstimate({ state }) {
   return { render };
 }
 
-function describeEstimate(input, user) {
+function describeEstimate(input, { user, pass }) {
   const chars = Number(input.value);
   const min = Number(input.min);
   const max = Number(input.max);
@@ -27,7 +27,8 @@ function describeEstimate(input, user) {
   if (!user) return { html: `${points}，登录后可以开始写`, short: false };
   const balance = escapeHtml(String(user.pointsBalance));
   if (user.pointsBalance < needed) {
-    return { html: `${points}，当前余额 ${balance} 积分，不够写完全文，请先充值或调低目标字数`, short: true };
+    const topUp = pass ? '请先到 Haowu 通行证购买或兑换积分' : '请联系管理员补充积分';
+    return { html: `${points}，当前余额 ${balance} 积分，不够写完全文，${topUp}，或调低目标字数`, short: true };
   }
   return { html: `${points}，当前余额 ${balance} 积分`, short: false };
 }

@@ -135,7 +135,7 @@ test('running out of points mid-way pauses before calling the AI', async (t) => 
   await startAndFinish(context, paperId);
   const detail = (await request(context.app).get(`/api/papers/${paperId}`).expect(200)).body;
   assert.equal(detail.paper.status, 'paused');
-  assert.equal(detail.paper.errorMessage, '积分不足：写第 3 章预计还需 1 积分，充值后点「继续生成」');
+  assert.equal(detail.paper.errorMessage, '积分不足：写第 3 章预计还需 1 积分，联系管理员补充积分后点「继续生成」');
   assert.equal(detail.paper.chargedPoints, 3);
   assert.equal(context.calls.length, 1 + 2);
   const before = context.calls.length;

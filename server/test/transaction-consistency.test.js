@@ -62,14 +62,6 @@ function assertFailedProcess(db, initialAccount) {
   assert.ok(job.completed_at);
 }
 
-async function createOrder(context) {
-  const response = await request(context.app)
-    .post('/api/recharge/orders')
-    .send({ packageId: 'starter' })
-    .expect(201);
-  return response.body.order;
-}
-
 test('process result write failure rolls back charge and ledger, then marks job failed', async (t) => {
   const context = await createContext(t);
   const initialAccount = accountSnapshot(context.db);
@@ -163,43 +155,4 @@ test('admin adjustment commits balance, ledger and audit together', async (t) =>
   assert.deepEqual(JSON.parse(audits[0].detail_json), {
     points: ADJUSTMENT_POINTS, reason: '客服补偿', balance: response.body.pointsBalance
   });
-});
-
-test('audit failure rolls back payment settings update', async (t) => {
-  const context = await createContext(t);
-  const before = context.db.prepare("SELECT value_json FROM app_settings WHERE key = 'payment'").get();
-  blockAuditWrite(context.db);
-
-  await request(context.app)
-    .put('/api/admin/payment-settings')
-    .send({
-      gatewayUrl: 'https://pay.changed.test',
-      pid: '9999',
-      key: 'changed-secret-key',
-      channels: ['alipay']
-    })
-    .expect(500);
-
-  const after = context.db.prepare("SELECT value_json FROM app_settings WHERE key = 'payment'").get();
-  assert.deepEqual(after, before);
-  assert.equal(context.db.prepare('SELECT COUNT(*) AS count FROM audit_logs').get().count, 0);
-});
-
-test('payment settings update commits config and audit log without leaking secret', async (t) => {
-  const context = await createContext(t);
-  await request(context.app)
-    .put('/api/admin/payment-settings')
-    .send({
-      gatewayUrl: 'https://pay.changed.test',
-      pid: '8888',
-      key: 'new-epay-secret-value',
-      channels: ['wechat']
-    })
-    .expect(200);
-
-  const audits = context.db.prepare('SELECT * FROM audit_logs').all();
-  assert.equal(audits.length, 1);
-  assert.equal(audits[0].action, 'payment_settings_updated');
-  assert.equal(audits[0].detail_json.includes('new-epay-secret-value'), false);
-  assert.equal(JSON.parse(audits[0].detail_json).pid, '8888');
 });

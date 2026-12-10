@@ -17,7 +17,7 @@ test('malformed JSON returns a stable 400 without logging its body', async (t) =
   });
   t.after(() => context.db.close());
 
-  const response = await request(context.app).post('/api/recharge/orders')
+  const response = await request(context.app).post('/api/process/estimate')
     .set('Content-Type', 'application/json').send('{ private payload').expect(400);
 
   assert.equal(response.body.code, 'INVALID_JSON');
@@ -30,7 +30,7 @@ test('JSON body exceeding the existing limit returns a stable 413', async (t) =>
   const context = createTestApp();
   t.after(() => context.db.close());
 
-  const response = await request(context.app).post('/api/recharge/orders')
+  const response = await request(context.app).post('/api/process/estimate')
     .send({ text: 'x'.repeat(JSON_LIMIT_BYTES) }).expect(413);
 
   assert.equal(response.body.code, 'PAYLOAD_TOO_LARGE');
@@ -45,25 +45,26 @@ test('unknown database errors log their cause and stack with secrets redacted', 
   t.after(() => context.db.close());
   await loginUser(context);
   context.db.exec(`
-    CREATE TRIGGER block_order_insert
-    BEFORE INSERT ON recharge_orders
+    CREATE TRIGGER block_ledger_insert
+    BEFORE INSERT ON point_ledger
     BEGIN
       SELECT RAISE(ABORT, 'database write failed ${TEST_API_KEY} token=${TEST_TOKEN} password=${TEST_PASSWORD} 验证码=${TEST_CODE}');
     END;
   `);
 
+  const adjustPath = `/api/admin/users/${context.user.id}/adjust-points`;
   const response = await request(context.app)
-    .post(`/api/recharge/orders?token=${TEST_TOKEN}`)
+    .post(`${adjustPath}?token=${TEST_TOKEN}`)
     .set('Authorization', `Bearer ${TEST_TOKEN}`)
-    .send({ packageId: 'starter', private: TEST_PASSWORD }).expect(500);
+    .send({ points: 1, reason: '补偿', private: TEST_PASSWORD }).expect(500);
 
   assert.equal(response.body.code, 'INTERNAL_ERROR');
   const failure = logs.find((entry) => entry.event === 'request_failed');
   assert.ok(failure);
   assert.equal(failure.requestId, response.body.requestId);
-  assert.equal(failure.path, '/api/recharge/orders');
+  assert.equal(failure.path, adjustPath);
   assert.match(failure.error.message, /database write failed/);
-  assert.match(failure.error.stack, /recharge\.service\.js/);
+  assert.match(failure.error.stack, /points\.service\.js/);
   const loggedText = JSON.stringify(logs);
   for (const value of [TEST_API_KEY, TEST_TOKEN, TEST_PASSWORD, TEST_CODE]) {
     assert.equal(loggedText.includes(value), false);

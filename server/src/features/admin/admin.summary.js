@@ -1,10 +1,7 @@
-import { ORDER_STATUS_SQL } from './admin.queries.js';
-
 export function getSummary(db) {
   return {
     users: getUserSummary(db),
     points: getPointsSummary(db),
-    recharge: getRechargeSummary(db),
     process: getProcessSummary(db)
   };
 }
@@ -20,17 +17,6 @@ function getPointsSummary(db) {
     FROM users
   `).get();
   return { totalBalance: row.totalBalance };
-}
-
-function getRechargeSummary(db) {
-  return {
-    totalOrders: countRechargeOrders(db),
-    byStatus: rowsToCounts(db.prepare(`
-      SELECT ${ORDER_STATUS_SQL} AS status, COUNT(*) AS count
-      FROM recharge_orders o
-      GROUP BY ${ORDER_STATUS_SQL}
-    `).all(), 'status')
-  };
 }
 
 function getProcessSummary(db) {
@@ -76,10 +62,6 @@ function getFailureCounts(db) {
     ORDER BY count DESC
     LIMIT 5
   `).all();
-}
-
-function countRechargeOrders(db) {
-  return db.prepare('SELECT COUNT(*) AS total FROM recharge_orders').get().total;
 }
 
 function countProcessJobs(db) {

@@ -178,32 +178,25 @@ test('通行证模式：改写成功才扣通行证积分，余额不足任务�
   context.db.close();
 });
 
-test('通行证模式：兑换码和后台调账走通行证；入账失败兑换码可重兑；在线充值搬走', async () => {
+test('通行证模式：后台调账走通行证；本站不再有兑换码和充值接口', async () => {
   const context = createPassApp();
   await context.passAccounts.migrateAll();
   const { cookie, passUser } = await passLogin(context, TEST_USER_EMAIL);
   const send = (path, body) => request(context.rawApp).post(path).set('Cookie', cookie).send(body);
 
-  const { codes } = (await send('/api/admin/redeem/codes', { points: 5, count: 2 }).expect(201)).body;
-  assert.equal((await send('/api/redeem', { code: codes[0] }).expect(200)).body.pointsBalance, 7);
-  await send('/api/redeem', { code: codes[0] }).expect(409);
-  context.pass.down = true;
-  await send('/api/redeem', { code: codes[1] }).expect(502);
-  context.pass.down = false;
-  assert.equal((await send('/api/redeem', { code: codes[1] }).expect(200)).body.pointsBalance, 12, '入账失败的码可以重新兑换');
-
   const userId = localUser(context.db, TEST_USER_EMAIL).id;
+  const added = await send(`/api/admin/users/${userId}/adjust-points`, { points: 10, reason: '测试' }).expect(200);
+  assert.equal(added.body.pointsBalance, 12);
   const adjusted = await send(`/api/admin/users/${userId}/adjust-points`, { points: -3, reason: '测试' }).expect(200);
   assert.equal(adjusted.body.pointsBalance, 9);
   await send(`/api/admin/users/${userId}/adjust-points`, { points: -99, reason: '测试' }).expect(400);
   assert.equal(context.pass.wallet.get(passUser.id), 9);
-  assert.equal(context.db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'points_adjusted'").get().n, 1);
+  assert.equal(context.db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'points_adjusted'").get().n, 2);
   await send(`/api/admin/users/${userId}/reset-password`, { password: 'whatever123' }).expect(410);
 
-  const packages = await request(context.rawApp).get('/api/recharge/packages').set('Cookie', cookie).expect(200);
-  assert.deepEqual(packages.body.packages, []);
-  assert.equal(packages.body.pass.shopUrl, `${PASS_URL}/#shop`);
-  await send('/api/recharge/orders', { packageId: 'starter', paymentMethod: 'alipay' }).expect(410);
+  // 买积分和兑换码都在通行证账号中心（/#shop），本站对应接口已删除
+  await send('/api/redeem', { code: 'ABCD-EFGH-JKLM-NPQR' }).expect(404);
+  await request(context.rawApp).get('/api/recharge/packages').set('Cookie', cookie).expect(404);
   context.db.close();
 });
 

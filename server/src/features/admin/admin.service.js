@@ -3,22 +3,17 @@ import { getSummary } from './admin.summary.js';
 import {
   listPointLedger,
   pagePointLedger,
-  pageRechargeOrders,
   pageUsers,
-  listRechargeOrders,
   listUsers,
   pageAuditLogs
 } from './admin.queries.js';
 
 export function createAdminService({ db, pointsService, authService }) {
   return {
-    listRechargeOrders: (filters = {}) => listRechargeOrders(db, filters),
-    pageRechargeOrders: (filters = {}) => pageRechargeOrders(db, filters),
     listUsers: (filters = {}) => listUsers(db, filters),
     pageUsers: (filters = {}) => pageUsers(db, filters),
     listPointLedger: (filters = {}) => listPointLedger(db, filters),
     pagePointLedger: (filters = {}) => pagePointLedger(db, filters),
-    exportRechargeOrdersCsv: (filters = {}) => listRechargeOrders(db, filters),
     exportUsersCsv: (filters = {}) => listUsers(db, filters),
     exportPointLedgerCsv: (filters = {}) => listPointLedger(db, filters),
     getSummary: () => getSummary(db),

@@ -31,7 +31,7 @@ export function corsGuard(config) {
       return;
     }
     const origin = req.headers.origin;
-    if (!origin || req.path.startsWith('/api/payments/')) {
+    if (!origin) {
       next();
       return;
     }

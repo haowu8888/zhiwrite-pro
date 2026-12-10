@@ -35,13 +35,6 @@ export function createPointsService({ db }) {
     return updateBalance(userId, -points, 'consume', relatedId, note);
   };
 
-  const creditPoints = ({ userId, points, type, relatedId, note }) => {
-    if (!Number.isInteger(points) || points <= 0) {
-      throw badRequest('积分必须是正整数');
-    }
-    return updateBalance(userId, points, type, relatedId, note);
-  };
-
   return {
     getBalance(userId) {
       const row = db.prepare('SELECT points_balance FROM users WHERE id = ?').get(userId);
@@ -52,7 +45,6 @@ export function createPointsService({ db }) {
       return updateBalance(userId, WELCOME_POINTS, 'grant', 'welcome', '新用户赠送');
     },
 
-    creditPoints,
     consumePoints,
 
     adjustPoints({ userId, points, relatedId, note }) {
@@ -72,14 +64,6 @@ export function createPointsService({ db }) {
       return runTransaction(db, () => {
         if (points > 0) consumePoints({ userId, points, relatedId, note });
         return apply();
-      });
-    },
-
-    /** claim 与入账在同一事务（如占用兑换码）；release 只有通行证版入账失败时才用。 */
-    async credit({ userId, points, type, relatedId, note, claim = () => {} }) {
-      return runTransaction(db, () => {
-        claim();
-        return creditPoints({ userId, points, type, relatedId, note });
       });
     },
 

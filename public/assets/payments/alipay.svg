@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
-  <rect width="240" height="240" fill="#f5f8ff"/>
-  <rect x="18" y="18" width="204" height="204" fill="none" stroke="#1677ff" stroke-width="6"/>
-  <text x="120" y="95" text-anchor="middle" font-size="22" fill="#172033" font-family="Microsoft YaHei">支付宝收款码</text>
-  <text x="120" y="132" text-anchor="middle" font-size="15" fill="#637083" font-family="Microsoft YaHei">请替换为真实图片</text>
-  <text x="120" y="160" text-anchor="middle" font-size="13" fill="#637083" font-family="Microsoft YaHei">public/assets/payments/alipay.svg</text>
-</svg>

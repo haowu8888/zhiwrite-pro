@@ -30,15 +30,11 @@ test('csv export neutralises spreadsheet formulas in text cells only', () => {
 test('csv exports follow the active admin filters', async (t) => {
   const context = createTestApp();
   t.after(() => context.db.close());
-  await request(context.app).post('/api/recharge/orders').send({ packageId: 'starter' }).expect(201);
-  const register = await request(context.rawApp).post('/api/auth/register')
+  await request(context.rawApp).post('/api/auth/register')
     .send({ email: 'bob@example.com', password: 'bob-password' }).expect(201);
-  const bobCookie = register.headers['set-cookie'][0].split(';')[0];
-  await request(context.rawApp).post('/api/recharge/orders').set('Cookie', bobCookie)
-    .send({ packageId: 'pro' }).expect(201);
 
   const filtered = await request(context.app)
-    .get('/api/admin/exports/recharge-orders.csv?email=bob').expect(200);
+    .get('/api/admin/exports/users.csv?email=bob').expect(200);
   assert.match(filtered.text, /bob@example\.com/);
   assert.doesNotMatch(filtered.text, new RegExp(TEST_USER_EMAIL));
   const ledger = await request(context.app)

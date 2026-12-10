@@ -43,11 +43,6 @@ export function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(link.href), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
-// 精确到分，去掉末尾多余的 0：990 → 9.9，1234 → 12.34，1000 → 10。
-export function formatMoney(cents) {
-  return (cents / 100).toFixed(2).replace(/\.?0+$/, '');
-}
-
 // 库里有两种时间：SQLite CURRENT_TIMESTAMP（"2026-12-09 06:30:00"，UTC 不带时区）和 toISOString()。
 // 统一按 UTC 解析，显示成浏览器本地时间「2026-12-09 14:30」；空值显示 —，解析不了原样显示。
 const SQLITE_UTC_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/;

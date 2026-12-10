@@ -81,7 +81,7 @@ test('login verifies the password and logout revokes the session', async (t) => 
 
 test('protected endpoints require a session', async (t) => {
   const { rawApp } = anonymousContext(t);
-  for (const path of ['/api/me', '/api/points/balance', '/api/process/history', '/api/recharge/orders']) {
+  for (const path of ['/api/me', '/api/points/balance', '/api/process/history', '/api/papers']) {
     const response = await request(rawApp).get(path).expect(401);
     assert.equal(response.body.code, 'UNAUTHORIZED');
   }
@@ -167,7 +167,6 @@ test('regular users cannot use admin endpoints or see other users data', async (
   const job = await request(context.app).post('/api/process/jobs')
     .send({ text: '管理员的原文' }).expect(202);
   await context.app.locals.waitForJobs();
-  await request(context.app).post('/api/recharge/orders').send({ packageId: 'starter' }).expect(201);
 
   const admin = await request(context.rawApp).get('/api/admin/users').set('Cookie', alice.cookie).expect(403);
   assert.equal(admin.body.message, '需要管理员权限');
@@ -177,8 +176,6 @@ test('regular users cannot use admin endpoints or see other users data', async (
     .set('Cookie', alice.cookie).expect(404);
   const history = await request(context.rawApp).get('/api/process/history').set('Cookie', alice.cookie).expect(200);
   assert.deepEqual(history.body.items, []);
-  const orders = await request(context.rawApp).get('/api/recharge/orders').set('Cookie', alice.cookie).expect(200);
-  assert.deepEqual(orders.body.orders, []);
 });
 
 test('admin password reset revokes sessions, enables the new password and is audited', async (t) => {

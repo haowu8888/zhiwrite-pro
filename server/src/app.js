@@ -5,16 +5,6 @@ import { createAuthService } from './features/auth/auth.service.js';
 import { createAuthRoutes } from './features/auth/auth.routes.js';
 import { createPointsService } from './features/points/points.service.js';
 import { createPointsRoutes } from './features/points/points.routes.js';
-import { createRechargeService } from './features/recharge/recharge.service.js';
-import { createPackageAdminRoutes, createRechargeRoutes } from './features/recharge/recharge.routes.js';
-import { createPackageSettingsService } from './features/recharge/recharge.packages.js';
-import { createEpayClient } from './features/payment/epay.client.js';
-import { createPaymentSettingsService } from './features/payment/payment-settings.service.js';
-import { createPaymentSettingsRoutes } from './features/payment/payment-settings.routes.js';
-import { createPaymentCallbackRoutes } from './features/payment/payment.routes.js';
-import { createRedeemService } from './features/redeem/redeem.service.js';
-import { createRedeemSettingsService } from './features/redeem/redeem-settings.service.js';
-import { createRedeemAdminRoutes, createRedeemRoutes } from './features/redeem/redeem.routes.js';
 import { createAdminService } from './features/admin/admin.service.js';
 import { createAdminRoutes } from './features/admin/admin.routes.js';
 import { createProcessService } from './features/process/process.service.js';
@@ -35,6 +25,7 @@ import { createPassPointsService } from './features/pass/pass-points.service.js'
 import { createPassAccounts } from './features/pass/pass-accounts.js';
 import { createPassRoutes } from './features/pass/pass.routes.js';
 import { passLinks } from './features/pass/pass.links.js';
+import { topUpHint } from './features/points/top-up-hint.js';
 import { asyncHandler } from './shared/http.js';
 import { createErrorMiddleware, notFound } from './shared/errors.js';
 import { createSessionAuth, requireAdmin } from './shared/auth.js';
@@ -45,16 +36,15 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(__dirname, '..', '..', 'public');
 
 export function createApp({
-  db, config, aiFetch = fetch, scholarFetch = fetch, paymentFetch = fetch, passFetch = fetch,
+  db, config, aiFetch = fetch, scholarFetch = fetch, passFetch = fetch,
   logger = consoleLogger, now = () => new Date()
 }) {
   const app = express();
   app.set('trust proxy', config.trustProxy ?? 0);
-  const services = createServices({ db, config, aiFetch, scholarFetch, paymentFetch, passFetch, logger, now });
+  const services = createServices({ db, config, aiFetch, scholarFetch, passFetch, logger, now });
   const sensitiveValues = () => [
     ...services.aiSettings.sensitiveValues(),
-    ...services.scholarSettings.sensitiveValues(),
-    ...services.paymentSettings.sensitiveValues()
+    ...services.scholarSettings.sensitiveValues()
   ];
   app.use(requestContext({ logger, sensitiveValues }));
   app.use(securityHeaders);
@@ -74,13 +64,10 @@ export function createApp({
   return app;
 }
 
-function createServices({ db, config, aiFetch, scholarFetch, paymentFetch, passFetch, logger, now }) {
+function createServices({ db, config, aiFetch, scholarFetch, passFetch, logger, now }) {
   const aiSettings = createAiSettingsService({ db });
   const rewriteModes = createRewriteModesService({ db });
   const scholarSettings = createScholarSettingsService({ db });
-  const paymentSettings = createPaymentSettingsService({ db, config });
-  const packageSettings = createPackageSettingsService({ db });
-  const epayClient = createEpayClient(paymentFetch);
   const searchWorks = createOpenAlexClient(scholarFetch);
   const findReferences = createReferenceFinder({ db, searchWorks, scholarSettings });
   const pass = config.pass ? createPassClient({ ...config.pass, fetchImpl: passFetch }) : null;
@@ -91,9 +78,6 @@ function createServices({ db, config, aiFetch, scholarFetch, paymentFetch, passF
     aiSettings,
     rewriteModes,
     scholarSettings,
-    paymentSettings,
-    packageSettings,
-    epayClient,
     searchWorks,
     pointsService,
     authService,
@@ -101,14 +85,11 @@ function createServices({ db, config, aiFetch, scholarFetch, paymentFetch, passF
     passAccounts: pass ? createPassAccounts({ db, pass, authService }) : null,
     callChat,
     listModels: createModelLister(aiFetch),
-    rechargeService: createRechargeService({
-      db, pointsService, paymentSettings, packageSettings, epayClient, logger, now
-    }),
-    redeemService: createRedeemService({ db, pointsService, now }),
-    redeemSettings: createRedeemSettingsService({ db }),
     adminService: createAdminService({ db, config, pointsService, authService }),
     processService: createProcessService({ db, aiSettings, rewriteModes, callChat, pointsService, logger }),
-    paperService: createPaperService({ db, aiSettings, callChat, pointsService, findReferences, logger })
+    paperService: createPaperService({
+      db, aiSettings, callChat, pointsService, findReferences, topUpHint: topUpHint(config.pass), logger
+    })
   };
 }
 
@@ -119,30 +100,23 @@ function mountRoutes(app, deps) {
   const syncBalance = createBalanceSync(deps);
   if (deps.pass) app.use('/auth', createPassRoutes(deps));
   app.use('/api/auth', createAuthRoutes({ authService, config, now: () => deps.now().getTime() }));
-  app.use('/api/payments/epay', createPaymentCallbackRoutes(deps));
   app.use('/api/me', auth, createMeHandler(deps));
   app.use('/api/points', auth, syncBalance, createPointsRoutes(deps));
-  app.use('/api/recharge', auth, createRechargeRoutes(deps));
-  app.use('/api/redeem', auth, createRedeemRoutes({ ...deps, now: () => deps.now().getTime() }));
   app.use('/api/process', auth, syncBalance, createProcessRoutes(deps));
   app.use('/api/papers', auth, syncBalance, createPaperRoutes(deps));
   app.use('/api/admin/ai-settings', ...admin, createAiSettingsRoutes(deps));
   app.use('/api/admin/scholar-settings', ...admin, createScholarSettingsRoutes(deps));
-  app.use('/api/admin/payment-settings', ...admin, createPaymentSettingsRoutes(deps));
-  app.use('/api/admin/redeem', ...admin, createRedeemAdminRoutes(deps));
-  app.use('/api/admin/recharge-packages', ...admin, createPackageAdminRoutes(deps));
   app.use('/api/admin/rewrite-modes', ...admin, createRewriteModeAdminRoutes(deps));
   app.use('/api/admin', ...admin, createAdminRoutes(deps));
 }
 
-function createMeHandler({ authService, aiSettings, paymentSettings, rewriteModes, pointsService, config, logger }) {
+function createMeHandler({ authService, aiSettings, rewriteModes, pointsService, config, logger }) {
   return asyncHandler(async (req, res) => {
     const userId = Number(req.user.id);
     if (config.pass) await refreshForDisplay({ pointsService, userId, logger });
     res.json({
       user: authService.getUser(userId),
       aiConfigured: aiSettings.isConfigured(),
-      paymentConfigured: paymentSettings.isConfigured(),
       rewriteModes: rewriteModes.publicList(),
       pass: passLinks(config.pass)
     });

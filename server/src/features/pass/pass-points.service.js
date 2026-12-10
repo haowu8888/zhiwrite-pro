@@ -8,7 +8,7 @@ const INSUFFICIENT = 'INSUFFICIENT_POINTS';
 
 /**
  * 接入通行证后的积分：余额以通行证为准，users.points_balance 只是缓存，point_ledger 继续记本站流水供后台统计。
- * 对外接口与 points.service.js 的异步部分一致：getBalance / refreshBalance / charge / credit / adjust。
+ * 对外接口与 points.service.js 的异步部分一致：getBalance / refreshBalance / charge / adjust。
  */
 export function createPassPointsService({ db, pass, logger = consoleLogger }) {
   const setCache = (userId, balance) => {
@@ -74,7 +74,7 @@ export function createPassPointsService({ db, pass, logger = consoleLogger }) {
   }
 
   const syncOnly = () => {
-    throw new Error('接入通行证后积分变动必须走异步接口 charge / credit / adjust');
+    throw new Error('接入通行证后积分变动必须走异步接口 charge / adjust');
   };
 
   return {
@@ -82,7 +82,6 @@ export function createPassPointsService({ db, pass, logger = consoleLogger }) {
       return db.prepare('SELECT points_balance FROM users WHERE id = ?').get(userId)?.points_balance ?? 0;
     },
     grantWelcomePoints: syncOnly,
-    creditPoints: syncOnly,
     consumePoints: syncOnly,
     adjustPoints: syncOnly,
 
@@ -108,22 +107,6 @@ export function createPassPointsService({ db, pass, logger = consoleLogger }) {
         await refundQuietly({ userId, passUserId, idemKey, note });
         throw err;
       }
-    },
-
-    /** claim 先占住来源（如兑换码），通行证入账失败再 release；idemKey 保证同一来源只入账一次。 */
-    async credit({ userId, points, type, relatedId, note, idemKey, claim = () => {}, release = () => {} }) {
-      const passUserId = passUserIdOf(userId);
-      runTransaction(db, claim);
-      let result;
-      try {
-        result = await pass.grant({ userId: passUserId, amount: points, idemKey, note });
-      } catch (err) {
-        runTransaction(db, release);
-        throw err;
-      }
-      if (result.duplicate) setCache(userId, result.balance);
-      else mirror({ userId, delta: points, type, relatedId, note, balance: result.balance });
-      return result.balance;
     },
 
     /** 调账后在本地事务里记流水并执行 apply（如写审计日志）；本地失败就在通行证反向调回。 */

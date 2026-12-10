@@ -4,13 +4,7 @@ import { createServer } from 'node:http';
 import request from 'supertest';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
-import { createTestApp, TEST_PAYMENT_SETTINGS, TEST_USER_EMAIL } from '../server/test/helpers/test-app.js';
-import {
-  EPAY_SIGN_TYPE,
-  EPAY_SUCCESS_STATUS,
-  formatYuan,
-  signEpayParams
-} from '../server/src/features/payment/epay.client.js';
+import { createTestApp, TEST_USER_EMAIL } from '../server/test/helpers/test-app.js';
 
 const TEST_TIMEOUT_MS = 30000;
 const INSUFFICIENT_POINTS_TEXT_LENGTH = 3001;
@@ -95,12 +89,10 @@ test('a failed history retry preserves the previous completed pair',
     await expect(page.locator('#outputText')).toHaveValue('成功原文 改写');
   });
 
-test('admin adjustments and epay return redirect refresh the account balance',
+test('admin adjustments refresh the account balance',
   { timeout: TEST_TIMEOUT_MS }, async (t) => {
     const context = await createHarness(t);
-    const { page, app, baseUrl } = context;
-    const order = (await request(app).post('/api/recharge/orders')
-      .send({ packageId: 'starter', paymentMethod: 'wechat' }).expect(201)).body.order;
+    const { page } = context;
     await openPage(context);
     await page.locator('#adminBtn').click();
     await page.locator('#adminTabUsers').click();
@@ -112,23 +104,6 @@ test('admin adjustments and epay return redirect refresh the account balance',
     await page.locator('#actionSubmit').click();
     const adjustedBalance = INITIAL_POINTS + ADJUSTED_POINTS;
     await expect(page.locator('#pointsBalance')).toHaveText(`${adjustedBalance} 积分`);
-    const returnParams = {
-      pid: TEST_PAYMENT_SETTINGS.pid,
-      trade_no: `RET-${order.orderNo}`,
-      out_trade_no: order.orderNo,
-      type: 'wxpay',
-      name: order.packageName,
-      money: formatYuan(order.amountCents),
-      trade_status: EPAY_SUCCESS_STATUS
-    };
-    const query = new URLSearchParams({
-      ...returnParams,
-      sign: signEpayParams(returnParams, TEST_PAYMENT_SETTINGS.key),
-      sign_type: EPAY_SIGN_TYPE
-    });
-    await page.goto(`${baseUrl}/api/payments/epay/return?${query.toString()}`);
-    await expect(page.locator('#pointsBalance')).toHaveText(`${adjustedBalance + order.points} 积分`);
-    await expect(page.locator('#toastRegion .toast-success')).toContainText(order.orderNo);
   });
 
 test('submission locks the button during estimation and retains the captured options',

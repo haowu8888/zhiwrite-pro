@@ -9,7 +9,6 @@
     "migrate": "node --no-warnings server/src/db/migrate.js",
     "admin:reset-password": "node --no-warnings scripts/reset-admin-password.mjs",
     "backup": "node --no-warnings scripts/backup.mjs",
-    "expire-orders": "node --no-warnings scripts/expire-orders.mjs",
     "db:maintenance": "node --no-warnings scripts/db-maintenance.mjs",
     "check:frontend": "node --no-warnings scripts/check-frontend.mjs",
     "test": "node --no-warnings --test --test-timeout=60000 \"server/test/**/*.test.js\"",
