@@ -25,6 +25,7 @@ import { createPassPointsService } from './features/pass/pass-points.service.js'
 import { createPassAccounts } from './features/pass/pass-accounts.js';
 import { createPassRoutes } from './features/pass/pass.routes.js';
 import { passLinks } from './features/pass/pass.links.js';
+import { createSeoRoutes } from './features/seo/seo.routes.js';
 import { topUpHint } from './features/points/top-up-hint.js';
 import { asyncHandler } from './shared/http.js';
 import { createErrorMiddleware, notFound } from './shared/errors.js';
@@ -58,6 +59,7 @@ export function createApp({
   app.locals.passAccounts = services.passAccounts;
 
   app.get('/health', (req, res) => res.json({ ok: true }));
+  app.use(createSeoRoutes({ db, config }));
   mountRoutes(app, { ...services, config, now, logger });
   app.use('/api', (req, res, next) => next(notFound()));
   app.use(createErrorMiddleware({ logger, sensitiveValues }));

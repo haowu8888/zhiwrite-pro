@@ -60,6 +60,12 @@ document.getElementById('exportBtn').addEventListener('click', () => {
 });
 
 views.start();
+const prefillText = new URLSearchParams(location.search).get('text');
+const inputBox = document.getElementById('inputText');
+if (prefillText && inputBox && !inputBox.value) {
+  inputBox.value = prefillText;
+  inputBox.dispatchEvent(new Event('input'));
+}
 auth.loadMe().catch((err) => {
   setStatus(err.message);
   showError(err);

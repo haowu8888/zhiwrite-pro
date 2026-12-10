@@ -87,6 +87,14 @@ const BASE_SCHEMA_SQL = `
       detail_json TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS analytics_daily (
+      day TEXT NOT NULL,
+      event TEXT NOT NULL,
+      path TEXT NOT NULL DEFAULT '/',
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, event, path)
+    );
 `;
 
 export function migrate(db) {

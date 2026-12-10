@@ -14,6 +14,10 @@ export function createAdminRoutes({ adminService, config }) {
     res.json({ summary: adminService.getSummary() });
   });
 
+  router.get('/analytics', (req, res) => {
+    res.json({ items: adminService.getAnalytics() });
+  });
+
   router.get('/users', (req, res) => {
     res.json(adminService.pageUsers(req.query));
   });

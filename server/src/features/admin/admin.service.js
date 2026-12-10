@@ -17,6 +17,12 @@ export function createAdminService({ db, pointsService, authService }) {
     exportUsersCsv: (filters = {}) => listUsers(db, filters),
     exportPointLedgerCsv: (filters = {}) => listPointLedger(db, filters),
     getSummary: () => getSummary(db),
+    getAnalytics: () => db.prepare(`
+      SELECT day, event, path, count
+      FROM analytics_daily
+      ORDER BY day DESC, count DESC
+      LIMIT 200
+    `).all(),
     adjustPoints: (input) => adjustPoints({ ...input, db, pointsService }),
     pageAuditLogs: (filters = {}) => pageAuditLogs(db, filters),
     resetPassword: (input) => resetPassword({ ...input, db, authService })
