@@ -1,5 +1,5 @@
 import { escapeHtml, formatDateTime } from './api.js';
-import { auditActionLabel, ledgerTypeLabel, roleLabel } from './labels.js';
+import { analyticsEventLabel, auditActionLabel, ledgerTypeLabel, roleLabel } from './labels.js';
 
 export function renderUser(user) {
   return `<tr>
@@ -62,4 +62,26 @@ function renderMetric(label, value) {
     <span>${escapeHtml(label)}</span>
     <strong>${escapeHtml(displayValue)}</strong>
   </article>`;
+}
+
+export function renderFailures(failures = []) {
+  return renderTable({
+    headers: ['错误信息', '次数'],
+    rows: failures.map((item) => `<tr>
+      <td>${escapeHtml(item.message || '未知错误')}</td>
+      <td>${Number(item.count) || 0}</td>
+    </tr>`)
+  }, '近期暂无失败任务');
+}
+
+export function renderAnalytics(items = []) {
+  return renderTable({
+    headers: ['日期', '页面路径', '事件', '次数'],
+    rows: items.map((item) => `<tr>
+      <td class="time-cell">${escapeHtml(item.day)}</td>
+      <td>${escapeHtml(item.path)}</td>
+      <td>${escapeHtml(analyticsEventLabel(item.event))}</td>
+      <td>${Number(item.count) || 0}</td>
+    </tr>`)
+  }, '暂无访问统计数据');
 }

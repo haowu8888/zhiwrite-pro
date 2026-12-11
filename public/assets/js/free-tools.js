@@ -16,6 +16,7 @@ function initTextCheck() {
   if (!input) return;
   const statChars = document.getElementById('statChars');
   const statHanzi = document.getElementById('statHanzi');
+  const statStructure = document.getElementById('statStructure');
   const statPoints = document.getElementById('statPoints');
   const statCliches = document.getElementById('statClichés');
   const findings = document.getElementById('toolFindings');
@@ -25,12 +26,16 @@ function initTextCheck() {
     const text = input.value || '';
     const trimmed = text.replace(/\s+/g, '');
     const hanziCount = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+    const paragraphs = text.split(/\n+/).filter((line) => line.trim()).length;
+    const sentences = text.split(/[。！？!?；;\n]+/).map((s) => s.trim()).filter(Boolean);
+    const longSentences = sentences.filter((s) => s.replace(/\s+/g, '').length > 60).length;
     const points = trimmed.length ? Math.max(1, Math.ceil(trimmed.length / 1000)) : 0;
     const matchedCliches = AI_CLICHES.filter((word) => text.includes(word));
     const repeatedPhrases = findRepeatedPhrases(trimmed);
 
     statChars.textContent = String(text.length);
     statHanzi.textContent = String(hanziCount);
+    if (statStructure) statStructure.textContent = `${paragraphs} / ${sentences.length}`;
     statPoints.textContent = String(points);
     statCliches.textContent = String(matchedCliches.length);
 
@@ -45,6 +50,9 @@ function initTextCheck() {
     } else {
       parts.push('未检测到高频空泛衔接套话。');
     }
+    if (longSentences) {
+      parts.push(`发现超过 60 字的长句 ${longSentences} 句，建议拆分以提升可读性。`);
+    }
     if (repeatedPhrases.length) {
       parts.push(`检测到文内高频重复短语：${repeatedPhrases.slice(0, 5).join('、')}`);
     }
@@ -55,8 +63,16 @@ function initTextCheck() {
   sendBtn?.addEventListener('click', () => {
     window.ZhiwriteTrack?.('tool_to_rewrite', '/tools/text-check');
     const text = input.value.trim();
-    const target = text ? `/?text=${encodeURIComponent(text.slice(0, 1500))}` : '/';
-    location.href = target;
+    if (!text) {
+      location.href = '/';
+      return;
+    }
+    try {
+      sessionStorage.setItem('zhiwrite_prefill_text', text);
+      location.href = '/';
+    } catch {
+      location.href = `/?text=${encodeURIComponent(text.slice(0, 1500))}`;
+    }
   });
 }
 

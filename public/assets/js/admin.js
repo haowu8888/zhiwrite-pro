@@ -6,7 +6,9 @@ import { createScholarSettingsController } from './scholar-settings.js';
 import { showError } from './ui.js';
 import { replaceHash } from './views.js';
 import {
+  renderAnalytics,
   renderAudit,
+  renderFailures,
   renderLedger,
   renderSummary,
   renderTable,
@@ -61,6 +63,8 @@ function getAdminElements() {
     ledgerList: document.getElementById('adminLedger'),
     auditList: document.getElementById('adminAudit'),
     summaryPanel: document.getElementById('adminSummary'),
+    failuresPanel: document.getElementById('adminFailures'),
+    analyticsPanel: document.getElementById('adminAnalytics'),
     userEmailFilter: document.getElementById('adminUserEmail'),
     ledgerEmailFilter: document.getElementById('adminLedgerEmail'),
     ledgerTypeFilter: document.getElementById('adminLedgerType'),
@@ -116,8 +120,13 @@ function leaveAdmin(state) {
 }
 
 async function loadSummary({ elements }) {
-  const data = await apiRequest('/api/admin/summary');
-  elements.summaryPanel.innerHTML = renderSummary(data.summary);
+  const [summaryData, analyticsData] = await Promise.all([
+    apiRequest('/api/admin/summary'),
+    apiRequest('/api/admin/analytics')
+  ]);
+  elements.summaryPanel.innerHTML = renderSummary(summaryData.summary);
+  elements.failuresPanel.innerHTML = renderFailures(summaryData.summary.process.failures);
+  elements.analyticsPanel.innerHTML = renderAnalytics(analyticsData.items);
 }
 
 async function loadUsers(state) {

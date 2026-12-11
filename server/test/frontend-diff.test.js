@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderDiff } from '../../public/assets/js/diff.js';
+import { renderDiff, renderSourceDiff } from '../../public/assets/js/diff.js';
 
 const LONG_TEXT_REPEATS = 20000;
 const REORDER_REPEATS = 500;
@@ -59,6 +59,12 @@ test('large reordered sequences retain a longest common subsequence', () => {
   const html = renderDiff(source, result);
   assert.equal(html.replace(/<[^>]*>/g, ''), result);
   assert.equal(changedText(html).length, result.length - longestCommonLength(source, result));
+});
+
+test('source diff highlights deleted or replaced characters in source text', () => {
+  const html = renderSourceDiff('今天下午开会。', '今天下午讨论。');
+  assert.match(html, /<span class="diff-token removed">开会<\/span>/);
+  assert.equal(html.replace(/<[^>]*>/g, ''), '今天下午开会。');
 });
 
 function sampleStrings(length) {

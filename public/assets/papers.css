@@ -142,6 +142,7 @@
   position: sticky;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: auto;
@@ -167,7 +168,7 @@
 
 /* 参考文献 */
 .ref-panel { display: grid; gap: 8px; margin: 20px 28px 0; padding: 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-tint); }
-.ref-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ref-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .app .ref-head h3 { font-family: var(--font-serif); font-size: 16px; }
 .ref-list { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
 .ref-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 6px; background: var(--paper); }

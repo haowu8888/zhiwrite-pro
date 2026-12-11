@@ -58,7 +58,10 @@
   border-radius: var(--radius);
   background: var(--paper);
   padding: 0 12px;
+  transition: border-color 120ms;
 }
+
+:is(.dialog-panel, .admin-main) :is(input, select, textarea):hover { border-color: #bfc7d4; }
 
 .dialog-panel input[type="file"] { height: auto; padding: 8px; }
 
@@ -75,7 +78,99 @@
 
 .ai-settings-form .span-all { grid-column: 1 / -1; }
 
+/* 列表与卡片（历史记录、审计日志） */
+.order-list {
+  display: grid;
+  gap: 10px;
+  max-height: 420px;
+  overflow: auto;
+  min-width: 0;
+}
+
+.order-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  transition: border-color 120ms;
+}
+
+.order-card:hover { border-color: #c5ccd8; }
+.order-card p { color: var(--quiet); line-height: 1.6; }
+.order-card p.danger { color: var(--proof); }
+
+/* 后台指标与数据表格 */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.metric-card {
+  margin: 0 -1px -1px 0;
+  padding: 16px 18px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.metric-card span { display: block; color: var(--quiet); font-size: 13px; }
+
+.metric-card strong {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-filters {
+  display: grid;
+  grid-template-columns: 1fr 160px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-filters.two-cols { grid-template-columns: 1fr auto; }
+
+.page-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 14px;
+}
+
+.data-table th, .data-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
 .data-table th { color: var(--quiet); font-size: 13px; font-weight: 400; background: var(--paper-tint); }
+.data-table tbody tr:hover { background: var(--paper-tint); }
 .data-table .button-row { gap: 4px; }
 .data-table .time-cell { white-space: nowrap; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .order-card .card-time { color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }

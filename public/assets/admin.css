@@ -32,6 +32,8 @@
 
 .admin-panel { display: grid; gap: 14px; max-width: 1080px; }
 .admin-panel > .ai-settings + .ai-settings { margin-top: 12px; padding-top: 22px; border-top: 1px solid var(--rule); }
+.overview-section { display: grid; gap: 10px; }
+.admin-main .overview-section h3 { margin-top: 4px; }
 
 .admin-panel-head {
   display: flex;

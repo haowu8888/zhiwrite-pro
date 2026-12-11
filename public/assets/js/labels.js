@@ -49,6 +49,11 @@ const PAPER_TYPE = Object.freeze({
   review: '文献综述'
 });
 
+const ANALYTICS_EVENT = Object.freeze({
+  pageview: '页面访问',
+  tool_to_rewrite: '自查带入改写'
+});
+
 function labelFrom(labels) {
   return (value) => labels[value] || String(value ?? '');
 }
@@ -59,3 +64,4 @@ export const roleLabel = labelFrom(ROLE);
 export const auditActionLabel = labelFrom(AUDIT_ACTION);
 export const paperStatusLabel = labelFrom(PAPER_STATUS);
 export const paperTypeLabel = labelFrom(PAPER_TYPE);
+export const analyticsEventLabel = labelFrom(ANALYTICS_EVENT);

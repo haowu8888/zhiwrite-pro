@@ -4,11 +4,17 @@ const DIAGONAL_STEP = 2;
 const FRONTIER_PADDING = 3;
 
 export function renderDiff(source, result) {
-  const sourceChars = Array.from(String(source || ''));
-  const resultChars = Array.from(String(result || ''));
-  return compareCharacters(sourceChars, resultChars).map((span) => {
-    const className = span.changed ? 'diff-token changed' : 'diff-token';
-    return resultChars.slice(span.start, span.end).join('').split(/(\s+)/)
+  return renderComparedTokens(Array.from(String(source || '')), Array.from(String(result || '')), 'diff-token changed');
+}
+
+export function renderSourceDiff(source, result) {
+  return renderComparedTokens(Array.from(String(result || '')), Array.from(String(source || '')), 'diff-token removed');
+}
+
+function renderComparedTokens(baselineChars, targetChars, changedClass) {
+  return compareCharacters(baselineChars, targetChars).map((span) => {
+    const className = span.changed ? changedClass : 'diff-token';
+    return targetChars.slice(span.start, span.end).join('').split(/(\s+)/)
       .filter(Boolean)
       .map((text) => `<span class="${className}">${escapeHtml(text)}</span>`)
       .join('');

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -150,6 +151,47 @@ test('Chinese diff highlights the replacement and preserves paragraph whitespace
     await page.locator('#viewDiffBtn').click();
     const diff = page.locator('#diffOutput');
     await expect(diff.locator('.changed')).toHaveText('讨论');
+    await expect(page.locator('#sourceDiffOutput .removed')).toHaveText('开会');
+    await page.locator('#toggleSourceDiffBtn').click();
+    await expect(page.locator('#sourceDiffOutput')).toBeHidden();
     assert.equal(await diff.evaluate((node) => getComputedStyle(node).whiteSpace), 'pre-wrap');
     assert.equal(await diff.innerText(), result);
+  });
+
+test('quick actions, protect memory, protect alert, and full-text transfer from free tool work',
+  { timeout: TEST_TIMEOUT_MS }, async (t) => {
+    const context = await createHarness(t, { aiFetch: async () => ({
+      ok: true, status: 200,
+      text: async () => JSON.stringify({ choices: [{ message: { content: '只保留了 Vue 的改稿' } }] })
+    }) });
+    const { page, baseUrl } = context;
+    const longText = '测试段落。'.repeat(400);
+    await page.goto(`${baseUrl}/tools/text-check`);
+    await page.locator('#toolInputText').fill(longText);
+    await page.locator('#sendToRewriteBtn').click();
+    await expect(page.locator('#inputText')).toHaveValue(longText);
+    await expect(page.locator('#estimateBadge')).toHaveText('预计扣 2 积分');
+
+    await page.locator('#clearInputBtn').click();
+    await expect(page.locator('#inputText')).toHaveValue('');
+    await expect(page.locator('#clearInputBtn')).toBeHidden();
+
+    await page.locator('#inputText').fill('使用 Vue 和 API 的段落');
+    await page.locator('#protect').fill('Vue、API');
+    await page.locator('#startBtn').click();
+    await expect(page.locator('#protectAlert')).toContainText('未保留保护词：API');
+
+    await page.locator('#viewSourceBtn').click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.locator('#exportBtn').click();
+    const download = await downloadPromise;
+    assert.match(download.suggestedFilename(), /^学术降重-综合改写-\d{8}\.doc$/);
+    const exportedHtml = readFileSync(await download.path(), 'utf8');
+    assert.match(exportedHtml, /只保留了 Vue 的改稿/);
+    assert.doesNotMatch(exportedHtml, /使用 Vue 和 API 的段落/);
+
+    await page.locator('#useOutputBtn').click();
+    await expect(page.locator('#inputText')).toHaveValue('只保留了 Vue 的改稿');
+    await page.reload();
+    await expect(page.locator('#protect')).toHaveValue('Vue、API');
   });

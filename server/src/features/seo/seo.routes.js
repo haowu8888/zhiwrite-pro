@@ -228,6 +228,7 @@ function renderTextCheckTool(origin) {
         <div class="stats-grid" id="toolStats">
           <div class="stat"><span>总字符数</span><strong id="statChars">0</strong></div>
           <div class="stat"><span>中文汉字数</span><strong id="statHanzi">0</strong></div>
+          <div class="stat"><span>段落 / 句子</span><strong id="statStructure">0 / 0</strong></div>
           <div class="stat"><span>预计改写积分</span><strong id="statPoints">0</strong></div>
           <div class="stat"><span>AI 味套话命中</span><strong id="statClichés">0</strong></div>
         </div>
@@ -356,38 +357,73 @@ function renderPage({ title, description, canonical, keywords = [], jsonLd, noin
   <meta property="og:url" content="${escapeHtml(canonical)}">
   ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
   <style>
-    :root{--bg:#eef3f8;--card:#ffffff;--ink:#142030;--muted:#526175;--brand:#2155cd;--line:#d8e1ee}
-    *{box-sizing:border-box} body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
-    .topbar{background:#fff;border-bottom:1px solid var(--line);padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-    .topbar a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px} .nav{display:flex;gap:16px;flex-wrap:wrap}
-    .wrap{max-width:960px;margin:0 auto;padding:28px 18px 64px;display:grid;gap:18px}
-    .hero-card,.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
-    .badge{display:inline-block;background:#e8efff;color:var(--brand);font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;margin-bottom:8px}
+    :root{--bg:#eceef2;--card:#ffffff;--tint:#f7f8fa;--ink:#1c2230;--muted:#687085;--brand:#23395b;--brand-strong:#172742;--brand-wash:#e8edf5;--line:#dce0e7;--font-ui:"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;--font-serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong",serif}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-family:var(--font-ui);background:var(--bg);color:var(--ink);line-height:1.7}
+    .topbar{padding:18px clamp(16px,4vw,48px);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .brand{color:var(--ink);text-decoration:none;font-family:var(--font-serif);font-size:22px;font-weight:700;letter-spacing:.02em}
+    .nav{display:flex;gap:8px;flex-wrap:wrap}
+    .nav a{color:var(--muted);text-decoration:none;font-size:14px;padding:6px 12px;border-radius:6px;transition:background-color 120ms,color 120ms}
+    .nav a:hover{color:var(--brand);background:var(--brand-wash)}
+    .wrap{flex:1;width:100%;max-width:960px;margin:0 auto;padding:8px 18px 40px;display:grid;gap:18px;align-content:start}
+    .hero-card,.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px;box-shadow:0 1px 2px rgba(28,34,48,.05),0 12px 28px -20px rgba(28,34,48,.22)}
+    .badge{display:inline-block;background:var(--brand-wash);color:var(--brand);font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;margin-bottom:8px}
     .back{color:var(--brand);text-decoration:none;font-size:14px;font-weight:600}
-    h1{margin:8px 0 10px;font-size:clamp(22px,3.5vw,32px);line-height:1.25} h2{margin:0 0 10px;font-size:19px}
+    .back:hover{text-decoration:underline}
+    h1,h2{font-family:var(--font-serif);letter-spacing:.01em}
+    h1{margin:8px 0 10px;font-size:clamp(22px,3.2vw,30px);line-height:1.3}
+    h2{margin:0 0 10px;font-size:19px}
+    .card p,.hero-card p{margin:0;color:var(--muted)}
+    .hero-card p+p,.card p+p{margin-top:8px}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+    .grid .card{display:flex;flex-direction:column;gap:10px}
+    .grid .card .actions,.grid .card .btn{margin-top:auto;align-self:flex-start}
     .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-    .btn{display:inline-block;border:0;cursor:pointer;padding:10px 18px;border-radius:10px;text-decoration:none;font-size:14px;font-weight:600}
-    .btn.primary{background:var(--brand);color:#fff} .btn.ghost{background:#e7edf6;color:var(--ink)}
-    textarea,input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fbfdff}
-    .field-label{display:block;font-weight:600;margin-bottom:8px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid transparent;cursor:pointer;padding:0 16px;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600;transition:background-color 120ms,border-color 120ms,color 120ms}
+    .btn.primary{background:var(--brand);color:#fff}
+    .btn.primary:hover{background:var(--brand-strong)}
+    .btn.ghost{background:var(--card);border-color:var(--line);color:var(--ink)}
+    .btn.ghost:hover{border-color:var(--brand);color:var(--brand)}
+    :is(a,button,input,select,textarea):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+    textarea,input,select{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink);background:var(--card);transition:border-color 120ms}
+    textarea{line-height:1.8;resize:vertical}
+    textarea:hover,input:hover,select:hover{border-color:#bfc7d4}
+    .field-label{display:block;font-weight:600;margin-bottom:8px;font-size:14px}
     .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
-    .stat{background:#f5f8fc;border:1px solid var(--line);border-radius:10px;padding:10px 12px} .stat span{display:block;font-size:12px;color:var(--muted)} .stat strong{font-size:20px}
-    .findings,.result-box{margin-top:14px;padding:12px 14px;background:#f7f9fd;border:1px solid var(--line);border-radius:10px;font-size:14px}
-    .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px} .form-grid label{display:grid;gap:6px;font-size:13px;font-weight:600}
-    .links{margin:0;padding-left:20px;display:grid;gap:8px} .links a{color:var(--brand)}
+    .stat{background:var(--tint);border:1px solid var(--line);border-radius:6px;padding:10px 14px}
+    .stat span{display:block;font-size:12px;color:var(--muted)}
+    .stat strong{font-family:var(--font-serif);font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink)}
+    .findings,.result-box{margin-top:14px;padding:12px 14px;background:var(--tint);border:1px solid var(--line);border-radius:6px;font-size:14px}
+    .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+    .form-grid label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+    .links{margin:0;padding-left:20px;display:grid;gap:8px}
+    .links a{color:var(--brand);text-decoration:none}
+    .links a:hover{text-decoration:underline}
+    .site-footer{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;padding:14px 18px 20px;font-size:13px;color:var(--muted)}
+    .site-footer a{color:var(--brand);text-decoration:none}
+    .site-footer a:hover{text-decoration:underline}
   </style>
 </head>
 <body>
   <header class="topbar">
-    <a href="/">智写无忧 Pro</a>
-    <nav class="nav">
+    <a class="brand" href="/">智写无忧 Pro</a>
+    <nav class="nav" aria-label="主导航">
       <a href="/">改写 / 写论文</a>
       <a href="/tools">免费工具箱</a>
       <a href="/guides/academic-rewrite">降重指南</a>
+      <a href="/guides/paper-outline">论文指南</a>
     </nav>
   </header>
   <main class="wrap">${body}</main>
+  <footer class="site-footer">
+    <span>智写无忧 Pro</span>
+    <span aria-hidden="true">·</span>
+    <a href="/">返回工作区</a>
+    <span aria-hidden="true">·</span>
+    <a href="/tools/text-check">字数与套话自查</a>
+    <span aria-hidden="true">·</span>
+    <a href="/tools/citation">国标引用生成</a>
+  </footer>
   <script type="module" src="/assets/js/analytics.js"></script>
   ${extraScripts.map((src) => `<script type="module" src="${escapeHtml(src)}"></script>`).join('\n  ')}
 </body>

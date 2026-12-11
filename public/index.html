@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#eef3f8">
+  <meta name="theme-color" content="#eceef2">
   <title>智写无忧 Pro — AI 论文改写、学术降重与商务润色平台</title>
   <meta name="description" content="面向中文写作的 AI 改写、学术降重、商务润色与真实文献论文写作助手，支持保护词、多版本对比、GB/T 7714 引用及 Word 导出，并附带免费字数与 AI 套话自查工具。">
   <meta name="keywords" content="AI 论文改写,学术降重,去AI味,商务润色,写论文,GB/T 7714,智写无忧">
@@ -82,7 +82,11 @@
         <section class="pane" aria-labelledby="sourceTitle">
           <div class="pane-head">
             <h2 id="sourceTitle">原稿 <span id="inputCount" class="count">0 字</span></h2>
-            <span id="estimateBadge" class="estimate">预计扣 0 积分</span>
+            <div class="button-row">
+              <span id="estimateBadge" class="estimate">预计扣 0 积分</span>
+              <button id="useOutputBtn" type="button" class="text-btn hidden" title="将当前改稿填入原稿，继续下一轮改写">填入原稿</button>
+              <button id="clearInputBtn" type="button" class="text-btn hidden">清空</button>
+            </div>
           </div>
           <label class="sr-only" for="inputText">原稿</label>
           <textarea id="inputText" name="inputText" autocomplete="off" placeholder="把论文、文案或段落粘贴到这里"></textarea>
@@ -102,8 +106,16 @@
             </div>
           </div>
           <div id="versionTabs" class="segmented version-tabs hidden" role="group" aria-label="改写版本"></div>
+          <p id="protectAlert" class="protect-alert hidden" role="status"></p>
           <label class="sr-only" for="outputText">改稿</label>
           <textarea id="outputText" name="outputText" placeholder="改写结果会显示在这里" readonly></textarea>
+          <div id="sourceDiffBox" class="source-diff-box hidden">
+            <div class="source-diff-head">
+              <span>原文删改对照</span>
+              <button id="toggleSourceDiffBtn" type="button" class="text-btn" aria-expanded="true">收起</button>
+            </div>
+            <div id="sourceDiffOutput" class="source-diff-output"></div>
+          </div>
           <div id="diffOutput" class="diff-output hidden" aria-live="polite"></div>
           <form id="refineForm" class="refine-bar hidden" novalidate>
             <label class="sr-only" for="refineInput">修改要求</label>
@@ -174,6 +186,14 @@
           <h2>运营概况</h2>
         </div>
         <div id="adminSummary" class="metric-grid"></div>
+        <section class="overview-section" aria-labelledby="adminFailuresTitle">
+          <h3 id="adminFailuresTitle">近期失败原因 Top 5</h3>
+          <div id="adminFailures" class="order-list"></div>
+        </section>
+        <section class="overview-section" aria-labelledby="adminAnalyticsTitle">
+          <h3 id="adminAnalyticsTitle">页面访问与工具转化</h3>
+          <div id="adminAnalytics" class="order-list"></div>
+        </section>
       </section>
       <section id="adminPanelUsers" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminTabUsers" data-admin-panel="users">
         <div class="admin-panel-head">
@@ -299,11 +319,14 @@
     </div>
 
   </main>
-  <footer class="site-footer" style="padding:14px 20px;text-align:center;font-size:13px;color:#526175;border-top:1px solid #d8e1ee;background:#fff;">
-    <span>智写无忧 Pro</span> ·
-    <a href="/tools" style="color:#2155cd;text-decoration:none;">免费工具箱（字数/重复片段自查 · 国标引用生成）</a> ·
-    <a href="/guides/academic-rewrite" style="color:#2155cd;text-decoration:none;">学术降重指南</a> ·
-    <a href="/guides/paper-outline" style="color:#2155cd;text-decoration:none;">论文大纲指南</a>
+  <footer class="site-footer">
+    <span>智写无忧 Pro</span>
+    <span class="footer-dot" aria-hidden="true">·</span>
+    <a href="/tools">免费工具箱（字数/重复片段自查 · 国标引用生成）</a>
+    <span class="footer-dot" aria-hidden="true">·</span>
+    <a href="/guides/academic-rewrite">学术降重指南</a>
+    <span class="footer-dot" aria-hidden="true">·</span>
+    <a href="/guides/paper-outline">论文大纲指南</a>
   </footer>
   </div>
 

@@ -117,6 +117,8 @@ test('admin page tabs live in the address bar and survive a reload',
     await expect(page).toHaveURL(/#admin\/ledger$/);
     await page.locator('#adminTabOverview').click();
     await expect(page.locator('#adminSummary .metric-card').first()).toBeVisible();
+    await expect(page.locator('#adminFailures')).toContainText('近期暂无失败任务');
+    await expect(page.locator('#adminAnalytics')).toBeVisible();
   });
 
 test('non-admin visitors opening #admin stay on the rewrite page',

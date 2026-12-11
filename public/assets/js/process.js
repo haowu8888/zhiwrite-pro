@@ -1,7 +1,10 @@
 import { apiRequest } from './api.js';
-import { renderDiff } from './diff.js';
+import { renderDiff, renderSourceDiff } from './diff.js';
 import { createProcessHistory } from './process-history.js';
-import { batchStatus, completionMessage, protectWarning, refineStatus, renderVersions } from './process-versions.js';
+import {
+  batchStatus, completionMessage, getProcessNodes, protectWarning,
+  readSavedProtect, refineStatus, renderVersions, restoreRetryInput, writeSavedProtect
+} from './process-versions.js';
 import { streamJob } from './process-stream.js';
 import { renderCustomModeOptions } from './rewrite-mode-options.js';
 import { showError as showErrorToast, toast } from './ui.js';
@@ -11,20 +14,37 @@ const ESTIMATE_DEBOUNCE_MS = 400;
 export function createProcessController({ state, auth, points, setStatus }) {
   const nodes = getProcessNodes();
   // versions：当前这批改稿的各个版本 { jobId, label, text, job, status, error, drafts }，job 是该版本最近一次成功的任务。
-  const viewState = { lastSource: '', versions: [], active: 0, view: 'result', estimateTimer: null };
+  const viewState = {
+    lastSource: '', versions: [], active: 0, view: 'result', estimateTimer: null, sourceDiffCollapsed: false
+  };
   const reportError = (err) => {
     setStatus(err.message);
     showErrorToast(err);
   };
   const context = { nodes, state, auth, points, setStatus, viewState, reportError };
+  if (!nodes.protect.value) nodes.protect.value = readSavedProtect();
   createProcessHistory({ state, auth, reportError, onRetry: (job) => retryJob(context, job) });
   bindProcessEvents(context);
-  return { renderModes: () => renderCustomModeOptions(nodes.rewriteMode, state.rewriteModes) };
+  return {
+    renderModes: () => renderCustomModeOptions(nodes.rewriteMode, state.rewriteModes),
+    getActiveResult: () => activeResultText(context),
+    getExportMeta: () => ({
+      text: activeResultText(context),
+      modeLabel: nodes.rewriteMode.selectedOptions[0]?.textContent?.trim() || '改写结果',
+      versionLabel: viewState.versions[viewState.active]?.label || ''
+    })
+  };
 }
 
 function bindProcessEvents(context) {
-  const { nodes, reportError } = context;
+  const { nodes, viewState, reportError } = context;
   nodes.input.addEventListener('input', () => handleInput(context));
+  nodes.clearInputBtn.addEventListener('click', () => clearInput(context));
+  nodes.useOutputBtn.addEventListener('click', () => fillInputWithResult(context));
+  nodes.toggleSourceDiffBtn.addEventListener('click', () => {
+    viewState.sourceDiffCollapsed = !viewState.sourceDiffCollapsed;
+    syncSourceDiffPanel(nodes, viewState, true);
+  });
   nodes.versionCount.addEventListener('change', () => scheduleEstimate(context));
   nodes.startBtn.addEventListener('click', () => start(context).catch(reportError));
   nodes.refineForm.addEventListener('submit', (event) => {
@@ -43,7 +63,27 @@ function bindProcessEvents(context) {
 function handleInput(context) {
   const { nodes } = context;
   nodes.inputCount.textContent = `${nodes.input.value.length} 字`;
+  nodes.clearInputBtn.classList.toggle('hidden', nodes.input.value.length === 0);
   scheduleEstimate(context);
+}
+
+function clearInput(context) {
+  context.nodes.input.value = '';
+  handleInput(context);
+  context.nodes.input.focus();
+}
+
+function fillInputWithResult(context) {
+  const text = activeResultText(context);
+  if (!text) return toast('还没有改写结果可以填入。');
+  context.nodes.input.value = text;
+  handleInput(context);
+  context.nodes.input.focus();
+  toast('已将当前改稿填入原稿，可继续微调选项后改写。', { tone: 'success' });
+}
+
+function activeResultText({ nodes, viewState }) {
+  return viewState.versions[viewState.active]?.text || (viewState.view === 'result' ? nodes.output.value : '');
 }
 
 async function start(context) {
@@ -53,6 +93,7 @@ async function start(context) {
   if (!text) return toast('请先在原稿栏粘贴要改写的文本。');
 
   const payload = buildProcessPayload(nodes, text);
+  writeSavedProtect(payload.protect);
   await withBusy(context, { button: nodes.startBtn, label: '处理中...' }, async () => {
     await points.estimate(text, payload.versions);
     setStatus('任务已提交，正在等待 AI 返回。');
@@ -183,38 +224,24 @@ function showOutputView({ nodes, viewState }, view) {
     button.setAttribute('aria-pressed', String(name === view));
   }
   const result = viewState.versions[viewState.active]?.text || '';
-  nodes.output.classList.toggle('hidden', view === 'diff');
-  nodes.diffOutput.classList.toggle('hidden', view !== 'diff');
+  const isDiff = view === 'diff';
+  nodes.output.classList.toggle('hidden', isDiff);
+  nodes.diffOutput.classList.toggle('hidden', !isDiff);
   if (view === 'source') nodes.output.value = viewState.lastSource;
   if (view === 'result') nodes.output.value = result;
-  if (view === 'diff') nodes.diffOutput.innerHTML = renderDiff(viewState.lastSource, result);
+  if (isDiff) {
+    nodes.sourceDiffOutput.innerHTML = renderSourceDiff(viewState.lastSource, result);
+    nodes.diffOutput.innerHTML = renderDiff(viewState.lastSource, result);
+  }
+  syncSourceDiffPanel(nodes, viewState, isDiff && Boolean(viewState.lastSource || result));
   nodes.outputCount.textContent = `${result.length} 字`;
 }
 
-function restoreRetryInput({ nodes, viewState, points }, job) {
-  if (typeof job.inputText !== 'string' || !job.inputText.trim()) {
-    throw new Error('历史任务缺少原文，请刷新后重试。');
-  }
-  const options = JSON.parse(job.optionsJson);
-  if (![...nodes.rewriteMode.options].some((option) => option.value === options.mode)) {
-    throw new Error('这条历史用的改写模式已被管理员删除，请换一个模式重新处理。');
-  }
-  const optionNodes = {
-    protect: nodes.protect,
-    mode: nodes.rewriteMode,
-    tone: nodes.rewriteTone,
-    length: nodes.rewriteLength
-  };
-  for (const [name, node] of Object.entries(optionNodes)) {
-    if (typeof options[name] !== 'string') {
-      throw new Error('历史任务选项不完整，请刷新后重试。');
-    }
-    node.value = options[name];
-  }
-  clearTimeout(viewState.estimateTimer);
-  points.invalidateEstimate();
-  nodes.input.value = job.inputText;
-  nodes.inputCount.textContent = `${job.inputText.length} 字`;
+function syncSourceDiffPanel(nodes, viewState, visible) {
+  nodes.sourceDiffBox.classList.toggle('hidden', !visible);
+  nodes.sourceDiffOutput.classList.toggle('hidden', viewState.sourceDiffCollapsed);
+  nodes.toggleSourceDiffBtn.textContent = viewState.sourceDiffCollapsed ? '展开' : '收起';
+  nodes.toggleSourceDiffBtn.setAttribute('aria-expanded', String(!viewState.sourceDiffCollapsed));
 }
 
 function scheduleEstimate(context) {
@@ -245,31 +272,6 @@ async function withBusy({ nodes }, { button, label }, action) {
     nodes.refineBtn.disabled = false;
     if (button) button.textContent = original;
   }
-}
-
-function getProcessNodes() {
-  return {
-    input: document.getElementById('inputText'),
-    output: document.getElementById('outputText'),
-    diffOutput: document.getElementById('diffOutput'),
-    protect: document.getElementById('protect'),
-    rewriteMode: document.getElementById('rewriteMode'),
-    rewriteTone: document.getElementById('rewriteTone'),
-    rewriteLength: document.getElementById('rewriteLength'),
-    versionCount: document.getElementById('rewriteVersions'),
-    versionTabs: document.getElementById('versionTabs'),
-    refineForm: document.getElementById('refineForm'),
-    refineInput: document.getElementById('refineInput'),
-    refineBtn: document.getElementById('refineBtn'),
-    inputCount: document.getElementById('inputCount'),
-    outputCount: document.getElementById('outputCount'),
-    startBtn: document.getElementById('startBtn'),
-    viewButtons: {
-      result: document.getElementById('viewResultBtn'),
-      diff: document.getElementById('viewDiffBtn'),
-      source: document.getElementById('viewSourceBtn')
-    }
-  };
 }
 
 function buildProcessPayload(nodes, text) {
